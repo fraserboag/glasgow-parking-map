@@ -104,7 +104,7 @@ describe('findFeatureById', () => {
 
     const meter = findFeatureById(layerData, 'meter-105');
     expect(meter?.kind).toBe('parking_meter');
-    expect(meter?.name).toBe('Parking Meter — Sauchiehall Street');
+    expect(meter?.name).toBe('Parking Meter (Sauchiehall Street)');
   });
 
   it('returns null when the feature ID is not present in loaded layers', () => {

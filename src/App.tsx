@@ -18,7 +18,7 @@ import {
   writeUrlState,
 } from './utils/urlState';
 
-const DEFAULT_PAGE_TITLE = 'Glasgow Parking Map — Car Parks, On-Street Bays & LEZ';
+const DEFAULT_PAGE_TITLE = 'Glasgow Parking Map | Car Parks, On-Street Bays & LEZ';
 const DEFAULT_VISIBLE_LAYER_IDS = PARKING_LAYERS.filter((l) => l.defaultVisible)
   .map((l) => l.id)
   .sort();
@@ -127,7 +127,7 @@ export function App() {
   // Update document title when inspecting a specific feature
   useEffect(() => {
     document.title = selectedFeature
-      ? `${selectedFeature.name} — Glasgow Parking Map`
+      ? `${selectedFeature.name} | Glasgow Parking Map`
       : DEFAULT_PAGE_TITLE;
   }, [selectedFeature]);
 

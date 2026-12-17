@@ -201,21 +201,21 @@ export function FeatureDetailPanel({
                     <div className="mt-0.5 text-sm font-bold text-slate-900">
                       {feature.totalCapacity !== null
                         ? feature.totalCapacity.toLocaleString()
-                        : '—'}
+                        : '-'}
                     </div>
                     <div className="text-[10px] text-slate-500">Total</div>
                   </div>
                   <div className="rounded-xl bg-slate-50 p-2 text-center">
                     <Accessibility className="mx-auto h-4 w-4 text-sky-600" />
                     <div className="mt-0.5 text-sm font-bold text-slate-900">
-                      {feature.disabledSpaces !== null ? feature.disabledSpaces : '—'}
+                      {feature.disabledSpaces !== null ? feature.disabledSpaces : '-'}
                     </div>
                     <div className="text-[10px] text-slate-500">Disabled</div>
                   </div>
                   <div className="rounded-xl bg-slate-50 p-2 text-center">
                     <Zap className="mx-auto h-4 w-4 text-emerald-600" />
                     <div className="mt-0.5 text-sm font-bold text-slate-900">
-                      {feature.evSpaces !== null ? feature.evSpaces : '—'}
+                      {feature.evSpaces !== null ? feature.evSpaces : '-'}
                     </div>
                     <div className="text-[10px] text-slate-500">EV Bays</div>
                   </div>

@@ -362,7 +362,7 @@ export function normalizeFeature(
       const street = cleanString(raw.STREET);
       const machineNumber = cleanString(raw.MACHINENUMBER);
       const name = street
-        ? `Parking Meter — ${street}`
+        ? `Parking Meter (${street})`
         : machineNumber
           ? `Parking Meter #${machineNumber}`
           : 'Parking Meter';
