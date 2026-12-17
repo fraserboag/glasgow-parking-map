@@ -43,6 +43,7 @@ export function App() {
     typeof window !== 'undefined' ? window.innerWidth >= 768 : true,
   );
   const [isGuideOpen, setIsGuideOpen] = useState(false);
+  const [showLandmarks, setShowLandmarks] = useState(true);
   const [activeFilter, setActiveFilter] = useState<QuickFilterId>(
     initialUrlState.filter ?? 'all',
   );
@@ -182,7 +183,8 @@ export function App() {
       if (filter === 'outside-lez') {
         ensureLayerVisible('lez-zone');
       } else if (filter === 'multi-storey') {
-        ensureLayerVisible('city-centre-mscp');
+        ensureLayerVisible('council-car-parks');
+        ensureLayerVisible('private-car-parks');
       }
     },
     [ensureLayerVisible],
@@ -303,6 +305,8 @@ export function App() {
         loadStates={loadStates}
         onToggleLayer={toggleLayer}
         onRetryLayer={retryLayer}
+        showLandmarks={showLandmarks}
+        onToggleLandmarks={() => setShowLandmarks((prev) => !prev)}
         onOpenGuide={() => setIsGuideOpen(true)}
       />
 
@@ -360,6 +364,7 @@ export function App() {
           }
           initialZoom={initialUrlState.zoom}
           visibility={visibility}
+          showLandmarks={showLandmarks}
           layerData={layerData}
           activeFilter={activeFilter}
           liveByMatchKey={liveByMatchKey}

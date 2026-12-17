@@ -6,6 +6,7 @@ import {
   getCarParkList,
   haversineMeters,
   isPointInsidePolygons,
+  reconcileCarParkLayers,
 } from '../spatial';
 
 const SQUARE_LEZ: FeatureCollection = {
@@ -46,7 +47,7 @@ describe('spatial utilities', () => {
   });
 
   it('filters car parks using Quick Filters including Outside LEZ and EV Bays', () => {
-    const mscp: FeatureCollection = {
+    const privateCarParks: FeatureCollection = {
       type: 'FeatureCollection',
       features: [
         {
@@ -57,16 +58,108 @@ describe('spatial utilities', () => {
         {
           type: 'Feature',
           geometry: { type: 'Point', coordinates: [-4.3, 55.88] }, // outside LEZ
-          properties: { OBJECTID: 2, Name: 'Outside LEZ Council', EV_spaces: 0, Disabled: 0, Ownership: 'Council' },
+          properties: { OBJECTID: 2, Name: 'Outside LEZ Private', EV_spaces: 0, Disabled: 0, Ownership: 'Private' },
         },
       ],
     };
 
-    expect(filterLayerGeoJson('city-centre-mscp', mscp, 'outside-lez', SQUARE_LEZ).features).toHaveLength(1);
-    expect(filterLayerGeoJson('city-centre-mscp', mscp, 'ev', SQUARE_LEZ).features).toHaveLength(1);
-    expect(filterLayerGeoJson('city-centre-mscp', mscp, 'disabled', SQUARE_LEZ).features).toHaveLength(1);
-    expect(filterLayerGeoJson('city-centre-mscp', mscp, 'council', SQUARE_LEZ).features).toHaveLength(1);
-    expect(filterLayerGeoJson('city-centre-mscp', mscp, 'multi-storey', SQUARE_LEZ).features).toHaveLength(2);
+    expect(filterLayerGeoJson('private-car-parks', privateCarParks, 'outside-lez', SQUARE_LEZ).features).toHaveLength(1);
+    expect(filterLayerGeoJson('private-car-parks', privateCarParks, 'ev', SQUARE_LEZ).features).toHaveLength(1);
+    expect(filterLayerGeoJson('private-car-parks', privateCarParks, 'disabled', SQUARE_LEZ).features).toHaveLength(1);
+    expect(filterLayerGeoJson('private-car-parks', privateCarParks, 'council', SQUARE_LEZ).features).toHaveLength(0);
+    expect(filterLayerGeoJson('private-car-parks', privateCarParks, 'multi-storey', SQUARE_LEZ).features).toHaveLength(2);
+
+    const onStreetSpaces: FeatureCollection = {
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [-4.252, 55.861] },
+          properties: { OBJECTID: 101, street: 'George St', disabled: '0' },
+        },
+      ],
+    };
+    expect(filterLayerGeoJson('city-centre-on-street-all', onStreetSpaces, 'council', SQUARE_LEZ).features).toHaveLength(1);
+  });
+
+  it('reconciles overlapping council multi-storey car parks without duplicates', () => {
+    const rawCouncil: FeatureCollection = {
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [-4.2668, 55.8602] },
+          properties: {
+            OBJECTID_1: 2,
+            NAME: 'Cadogan Square',
+            TYPE: 'Barrier Control',
+            WORKTEXT: 'Multi Storey',
+            HYPERLINK: 'https://www.glasgow.gov.uk/multistoreycarparks',
+          },
+        },
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [-4.2944, 55.8743] },
+          properties: {
+            OBJECTID_1: 362,
+            NAME: 'Ashton Road',
+            TYPE: 'Pay and Display',
+            WORKTEXT: 'Pay and Display',
+          },
+        },
+      ],
+    };
+
+    const rawMscp: FeatureCollection = {
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [-4.2668, 55.8602] },
+          properties: {
+            OBJECTID: 14,
+            Name: 'Cadogan Square',
+            Operator: 'City Parking',
+            Ownership: 'Public',
+            Total: 325,
+            Disabled: 4,
+            EV_spaces: 6,
+            Postcode: 'G2 7PA',
+          },
+        },
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [-4.2497, 55.8639] },
+          properties: {
+            OBJECTID: 1,
+            Name: 'Buchanan Galleries',
+            Operator: 'Buchanan Galleries',
+            Ownership: 'Private',
+            Total: 1939,
+            Disabled: 68,
+            EV_spaces: 2,
+            Postcode: 'G1 2FF',
+          },
+        },
+      ],
+    };
+
+    const { councilFc, privateFc } = reconcileCarParkLayers(rawCouncil, rawMscp);
+
+    // Council keeps both sites and Cadogan Square is enriched with space counts & EV bays
+    expect(councilFc?.features).toHaveLength(2);
+    const cadogan = councilFc?.features[0].properties;
+    expect(cadogan?.Total).toBe(325);
+    expect(cadogan?.EV_spaces).toBe(6);
+    expect(cadogan?.Postcode).toBe('G2 7PA');
+    expect(cadogan?.HYPERLINK).toBe('https://www.glasgow.gov.uk/multistoreycarparks');
+
+    // EV filter now finds enriched council car parks too
+    expect(filterLayerGeoJson('council-car-parks', councilFc!, 'ev', SQUARE_LEZ).features).toHaveLength(1);
+
+    // Private & Other excludes City Parking duplicate and keeps Buchanan Galleries
+    expect(privateFc?.features).toHaveLength(1);
+    expect(privateFc?.features[0].properties?.Name).toBe('Buchanan Galleries');
   });
 
   it('filters to multi-storey car parks across MSCP and Council datasets', () => {
@@ -117,18 +210,18 @@ describe('spatial utilities', () => {
       ],
     };
 
-    const listWithoutLez = getCarParkList({ 'city-centre-mscp': mscp }, 'all', null);
+    const listWithoutLez = getCarParkList({ 'private-car-parks': mscp }, 'all', null);
     expect(listWithoutLez).toHaveLength(1);
     expect(listWithoutLez[0].insideLez).toBeNull();
 
     const listWithEmptyLez = getCarParkList(
-      { 'city-centre-mscp': mscp, 'lez-zone': { type: 'FeatureCollection', features: [] } },
+      { 'private-car-parks': mscp, 'lez-zone': { type: 'FeatureCollection', features: [] } },
       'all',
       null,
     );
     expect(listWithEmptyLez[0].insideLez).toBeNull();
 
-    expect(filterLayerGeoJson('city-centre-mscp', mscp, 'outside-lez', undefined).features).toHaveLength(0);
+    expect(filterLayerGeoJson('private-car-parks', mscp, 'outside-lez', undefined).features).toHaveLength(0);
   });
 
   it('classifies inside and outside car parks accurately when a MultiPolygon LEZ boundary is loaded', () => {
@@ -173,7 +266,7 @@ describe('spatial utilities', () => {
     };
 
     const items = getCarParkList(
-      { 'lez-zone': multiPolyLez, 'city-centre-mscp': mscp },
+      { 'lez-zone': multiPolyLez, 'private-car-parks': mscp },
       'all',
       null,
     );

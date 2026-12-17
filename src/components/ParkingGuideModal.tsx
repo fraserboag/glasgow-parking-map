@@ -53,12 +53,12 @@ const FAQ_ITEMS = [
   {
     question: 'Does the Glasgow Parking Map show Blue Badge disabled parking bays?',
     answer:
-      'Yes. Use the Blue Badge quick filter to highlight car parks with dedicated disabled bays, and inspect the City Centre On-Street Bays layer to locate marked central core disabled parking bays.',
+      'Yes. Use the Blue Badge quick filter to highlight car parks with dedicated disabled bays, and toggle the City Centre On-Street Spaces layer to locate city centre disabled on-street spaces.',
   },
   {
-    question: 'Are Park & Ride sites and EV charging locations included?',
+    question: 'Are Park & Ride sites and EV charging bays included?',
     answer:
-      'Yes. The map includes Glasgow Subway and rail Park & Ride sites, multi-storey car parks with EV charging bays (via the EV Bays filter), and a toggleable layer for planned Glasgow EVCI charging locations.',
+      'Yes. The map includes Glasgow Subway and rail Park & Ride sites and multi-storey car parks with EV charging bays (via the EV Bays filter).',
   },
   {
     question: 'Where does the Glasgow Parking Map data come from?',
@@ -128,10 +128,9 @@ export function ParkingGuideModal({
         <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5 text-sm text-slate-700">
           <section>
             <p className="leading-relaxed text-slate-600">
-              Explore Glasgow City Council car parks, city centre multi-storey car parks, marked
-              on-street parking bays, over 900 pay &amp; display meters, Subway &amp; rail Park
-              &amp; Ride sites, planned EV charging hubs, and the Glasgow Low Emission Zone (LEZ)
-              boundary.
+              Explore Glasgow City Council car parks, city centre multi-storey car parks, over 900
+              pay &amp; display meters, city centre on-street spaces, Subway &amp; rail Park &amp;
+              Ride sites, and the Glasgow Low Emission Zone (LEZ) boundary.
             </p>
           </section>
 

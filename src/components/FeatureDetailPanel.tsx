@@ -327,37 +327,6 @@ export function FeatureDetailPanel({
               )}
             </>
           )}
-
-          {feature.kind === 'ev_charger' && (
-            <>
-              <div className="mb-3 grid grid-cols-3 gap-2">
-                <div className="rounded-xl bg-emerald-50 p-2 text-center">
-                  <div className="text-sm font-bold text-emerald-900">{feature.chargers7kW}</div>
-                  <div className="text-[10px] text-emerald-700">7 kW Bays</div>
-                </div>
-                <div className="rounded-xl bg-emerald-50 p-2 text-center">
-                  <div className="text-sm font-bold text-emerald-900">{feature.chargers22kW}</div>
-                  <div className="text-[10px] text-emerald-700">22 kW Fast</div>
-                </div>
-                <div className="rounded-xl bg-emerald-50 p-2 text-center">
-                  <div className="text-sm font-bold text-emerald-900">{feature.chargers50kW}</div>
-                  <div className="text-[10px] text-emerald-700">50 kW Rapid</div>
-                </div>
-              </div>
-              <div className="divide-y divide-slate-100">
-                <DetailRow label="Site Type" value={feature.siteType} />
-                <DetailRow label="Postcode" value={feature.postcode} />
-                <DetailRow label="Connectivity" value={feature.connectivity} />
-                <DetailRow
-                  label="EVCI Programme"
-                  value={feature.inScope ? 'In Scope (Planned)' : 'Under Review'}
-                />
-              </div>
-              <div className="mt-3">
-                <DirectionsLink coordinates={feature.coordinates} />
-              </div>
-            </>
-          )}
         </div>
 
         {/* Source footer */}

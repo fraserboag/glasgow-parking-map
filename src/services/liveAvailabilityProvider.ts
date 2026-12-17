@@ -8,7 +8,7 @@ import { normalizeMatchKey } from './arcgisProvider';
  * parse occupancy records, and serve normalized JSON to the browser.
  */
 export interface LiveAvailabilityRecord {
-  /** Optional exact CarPark ID (e.g. "council-2" or "mscp-1") */
+  /** Optional exact CarPark ID (e.g. "council-2" or "private-1") */
   carParkId?: string;
   /** Car park name from DATEX II feed, matched via `normalizeMatchKey` */
   carParkName: string;

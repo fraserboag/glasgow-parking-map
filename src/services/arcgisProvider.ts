@@ -1,7 +1,6 @@
 import type { Feature, FeatureCollection, Geometry } from 'geojson';
 import type {
   CarPark,
-  EvCharger,
   LayerConfig,
   LayerId,
   ParkAndRideSite,
@@ -305,36 +304,41 @@ export function normalizeFeature(
     case 'council-car-parks': {
       const name = cleanString(raw.NAME) ?? 'Council Car Park';
       const id = `council-${raw.OBJECTID_1 ?? raw.OBJECTID ?? name}`;
+      const rawType = cleanString(raw.TYPE);
+      const rawWorktext = cleanString(raw.WORKTEXT);
+      const isMultiStorey = Boolean(rawWorktext?.toLowerCase().includes('multi'));
+      const controlType =
+        isMultiStorey && rawType ? `Multi-Storey · ${rawType}` : rawType ?? rawWorktext;
       const carPark: CarPark = {
         kind: 'car_park',
         id,
         layerId,
         name,
         coordinates,
-        address: cleanString(raw.LOCATION),
-        postcode: null,
-        operator: 'Glasgow City Council',
+        address: cleanString(raw.Address) ?? cleanString(raw.LOCATION),
+        postcode: cleanString(raw.Postcode),
+        operator: cleanString(raw.Operator) ?? 'Glasgow City Council',
         ownership: 'Council',
-        controlType: cleanString(raw.TYPE) ?? cleanString(raw.WORKTEXT),
+        controlType,
         nearbyLandmarks: cleanString(raw.WHATS_LOCA),
-        totalCapacity: null,
-        disabledSpaces: null,
-        evSpaces: null,
+        totalCapacity: cleanNumber(raw.Total),
+        disabledSpaces: cleanNumber(raw.Disabled),
+        evSpaces: cleanNumber(raw.EV_spaces),
         infoUrl: cleanString(raw.HYPERLINK),
         normalizedMatchKey: normalizeMatchKey(name),
       };
       return carPark;
     }
 
-    case 'city-centre-mscp': {
-      const name = cleanString(raw.Name) ?? 'Multi-Storey Car Park';
-      const id = `mscp-${raw.OBJECTID ?? raw.Id ?? name}`;
+    case 'private-car-parks': {
+      const name = cleanString(raw.Name) ?? 'Car Park';
+      const id = `private-${raw.OBJECTID ?? raw.Id ?? name}`;
       const rawOwnership = cleanString(raw.Ownership)?.toLowerCase();
       const ownership: CarPark['ownership'] =
-        rawOwnership === 'council' || rawOwnership === 'public'
-          ? 'Council'
-          : rawOwnership === 'private'
-            ? 'Private'
+        rawOwnership === 'private'
+          ? 'Private'
+          : rawOwnership === 'public'
+            ? 'Public'
             : 'Unknown';
 
       const carPark: CarPark = {
@@ -381,25 +385,6 @@ export function normalizeFeature(
         model: cleanString(raw.MODEL),
       };
       return meter;
-    }
-
-    case 'on-street-bays': {
-      const street = cleanString(raw.Street);
-      const bayType = cleanString(raw.Type) ?? 'On-Street Parking';
-      const isDisabled = bayType.toLowerCase().includes('disabled');
-      const bay: ParkingBay = {
-        kind: 'parking_bay',
-        id: `bay-${raw.OBJECTID ?? raw.id ?? street ?? 'unknown'}`,
-        layerId,
-        name: street ? `${street} (${bayType})` : bayType,
-        coordinates,
-        street,
-        bayType,
-        spaces: cleanNumber(raw.Spaces),
-        area: cleanString(raw.Location),
-        isDisabled,
-      };
-      return bay;
     }
 
     case 'city-centre-on-street-all': {
@@ -453,26 +438,6 @@ export function normalizeFeature(
         infoUrl: 'https://www.glasgow.gov.uk/LEZ',
       };
       return zone;
-    }
-
-    case 'ev-chargers': {
-      const name = cleanString(raw.Name) ?? 'EV Charging Location';
-      const inScopeVal = cleanString(raw.In_Scope)?.toLowerCase();
-      const charger: EvCharger = {
-        kind: 'ev_charger',
-        id: `ev-${raw.OBJECTID ?? raw.fid ?? name}`,
-        layerId,
-        name,
-        coordinates,
-        postcode: cleanString(raw.Postcode),
-        siteType: cleanString(raw.Type) ?? cleanString(raw.Location),
-        chargers7kW: cleanNumber(raw.No_7) ?? 0,
-        chargers22kW: cleanNumber(raw.No_22) ?? 0,
-        chargers50kW: cleanNumber(raw.No_50) ?? 0,
-        inScope: inScopeVal !== 'no',
-        connectivity: cleanString(raw.Connectivity),
-      };
-      return charger;
     }
   }
 }

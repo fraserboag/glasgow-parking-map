@@ -50,12 +50,12 @@ All endpoints below were verified to return **HTTP 200**, valid **GeoJSON** (`f=
 | `TYPE` / `WORKTEXT` | Control Type | `Pay and Display` or `Barrier Control` |
 | `HYPERLINK` | Council Info Page | Official `glasgow.gov.uk` tariff/info link |
 
-### 2. City Centre Multi-Storey Car Parks (`city-centre-mscp`)
+### 2. Private & Other Car Parks (`private-car-parks`)
 - **URL:** `https://services2.arcgis.com/Ne8d9gKn5SJ3eAaw/arcgis/rest/services/Parking_spaces_city_centre/FeatureServer/1`
 - **Geometry:** `Point`
-- **Feature Count:** 23 (`maxRecordCount: 1000`, single request)
+- **Feature Count:** 23 raw → **17 unique non-council sites** after merging the 6 overlapping council multi-storey car parks into `council-car-parks` (`maxRecordCount: 1000`, single request)
 - **Default Visibility:** On
-- **V2 Live Availability Target:** Yes (includes both Council & major private multi-storey car parks)
+- **V2 Live Availability Target:** Yes (major private multi-storey car parks such as NCP, Q-Park, Buchanan Galleries, St Enoch, plus NHS)
 - **Field Mapping:**
 
 | Raw ArcGIS Field | Friendly Label | Notes |
@@ -112,40 +112,7 @@ All endpoints below were verified to return **HTTP 200**, valid **GeoJSON** (`f=
 | `Location` | Site Name | e.g., `Easterhouse Park and Ride` |
 | `Status` | Status | `Current` |
 
-### 6. City Centre On-Street Parking Bays (`on-street-bays`)
-- **URL:** `https://services2.arcgis.com/Ne8d9gKn5SJ3eAaw/arcgis/rest/services/PfZ_On_Street_Parking/FeatureServer/1`
-- **Geometry:** `LineString`
-- **Feature Count:** 61 (`maxRecordCount: 2000`, single request)
-- **Default Visibility:** On
-- **Field Mapping:**
-
-| Raw ArcGIS Field | Friendly Label | Notes |
-|---|---|---|
-| `OBJECTID` | ID | Unique ID |
-| `Street` | Street | Street name |
-| `Type` | Bay Type | `Disabled On Street`, `On Street Parking`, etc. |
-| `Spaces` | Number of Spaces | Bay capacity |
-| `Location` | Area | e.g., `Central Core` |
-
-### 7. EV Charging Locations — Planned EVCI Network (`ev-chargers`)
-- **URL:** `https://services2.arcgis.com/Ne8d9gKn5SJ3eAaw/arcgis/rest/services/Proposed_EVCI_Locations/FeatureServer/0`
-- **Geometry:** `Point`
-- **Feature Count:** 689 (`maxRecordCount: 1000`, single request)
-- **Default Visibility:** Off (user-toggleable)
-- **Field Mapping:**
-
-| Raw ArcGIS Field | Friendly Label | Notes |
-|---|---|---|
-| `OBJECTID` | ID | Unique ID |
-| `Name` | Site Name | Community hall, car park, or street location |
-| `Postcode` | Postcode | UK postcode |
-| `Type` / `Location` | Site Type | e.g., `Car-Park`, `On-Street` |
-| `No_7` | 7 kW Chargers | Standard charging bays |
-| `No_22` | 22 kW Chargers | Fast charging bays |
-| `No_50` | 50 kW Rapid Chargers | Rapid charging bays |
-| `In_Scope` | Programme Status | Whether site is currently in scope |
-
-### 8. City Centre On-Street Spaces — Full Inventory (`city-centre-on-street-all`)
+### 6. City Centre On-Street Spaces (`city-centre-on-street-all`)
 - **URL:** `https://services2.arcgis.com/Ne8d9gKn5SJ3eAaw/arcgis/rest/services/Parking_spaces_city_centre/FeatureServer/2`
 - **Geometry:** `Point`
 - **Feature Count:** 3,273 (`maxRecordCount: 1000` → **requires ArcGIS `resultOffset` pagination across 4 pages**)
@@ -165,7 +132,7 @@ All endpoints below were verified to return **HTTP 200**, valid **GeoJSON** (`f=
 
 - **Pagination:** `src/services/arcgisProvider.ts` queries ArcGIS endpoints with `resultOffset` and `resultRecordCount` in a loop whenever `properties.exceededTransferLimit` (or feature count matching `maxRecordCount`) indicates additional pages, capping safely to prevent runaway loops.
 - **Session Caching:** Fetched GeoJSON collections are cached in memory and `sessionStorage` with a 30-minute TTL so toggling layers or reloading during a session is instantaneous.
-- **Static Fallback Snapshots:** Three core layers (`council-car-parks`, `city-centre-mscp`, `lez-zone`) include bundled GeoJSON snapshots under `public/data/fallback/`. If a live council ArcGIS endpoint times out (>12s) or returns an error, the provider serves the local snapshot automatically and surfaces a subtle `Snapshot · Retry` badge in the sidebar.
+- **Static Fallback Snapshots:** Three core layers (`council-car-parks`, `private-car-parks`, `lez-zone`) include bundled GeoJSON snapshots under `public/data/fallback/`. If a live council ArcGIS endpoint times out (>12s) or returns an error, the provider serves the local snapshot automatically and surfaces a subtle `Snapshot · Retry` badge in the sidebar.
 - **Independent Loading:** Every layer is fetched independently so a timeout or outage on one council server never blocks the remaining layers.
 
 ---

@@ -8,6 +8,7 @@ import {
   X,
 } from 'lucide-react';
 import { CATEGORY_LABELS, PARKING_LAYERS } from '../config/layers';
+import { GLASGOW_LANDMARKS } from '../config/landmarks';
 import type { LayerCategory, LayerConfig, LayerId, LayerLoadState } from '../types/parking';
 
 interface LayerSidebarProps {
@@ -17,6 +18,8 @@ interface LayerSidebarProps {
   loadStates: Record<LayerId, LayerLoadState>;
   onToggleLayer: (id: LayerId) => void;
   onRetryLayer: (id: LayerId) => void;
+  showLandmarks: boolean;
+  onToggleLandmarks: () => void;
   onOpenGuide: () => void;
 }
 
@@ -64,6 +67,8 @@ export function LayerSidebar({
   loadStates,
   onToggleLayer,
   onRetryLayer,
+  showLandmarks,
+  onToggleLandmarks,
   onOpenGuide,
 }: LayerSidebarProps) {
   const activeCount = Object.values(visibility).filter(Boolean).length;
@@ -162,15 +167,12 @@ export function LayerSidebar({
                                 {layer.name}
                               </span>
                             </div>
-                            <p className="mt-1 text-[11px] leading-snug text-slate-500">
-                              {layer.description}
-                            </p>
 
                             {/* Per-layer status row */}
                             {(state.status === 'loading' ||
                               state.status === 'error' ||
                               (state.status === 'loaded' && (checked || state.isFallback))) && (
-                              <div className="mt-1.5 flex items-center justify-between text-[10px]">
+                              <div className="mt-1 flex items-center justify-between text-[10px]">
                                 {state.status === 'loading' && (
                                   <span className="inline-flex items-center gap-1 text-blue-600">
                                     <Loader2 className="h-3 w-3 animate-spin" />
@@ -230,6 +232,45 @@ export function LayerSidebar({
               </section>
             );
           })}
+
+          {/* Map Reference section (standalone non-ArcGIS orientation overlays) */}
+          <section>
+            <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              Map Reference
+            </h2>
+            <div className="space-y-2">
+              <div
+                className={`rounded-xl border p-2.5 transition ${
+                  showLandmarks
+                    ? 'border-slate-200 bg-white shadow-xs'
+                    : 'border-transparent bg-slate-50/70 hover:bg-slate-100/70'
+                }`}
+              >
+                <label className="flex cursor-pointer items-start gap-2.5">
+                  <input
+                    type="checkbox"
+                    checked={showLandmarks}
+                    onChange={onToggleLandmarks}
+                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 border-white bg-slate-700 shadow-sm ring-1 ring-slate-900/10"
+                        aria-hidden="true"
+                      />
+                      <span className="truncate text-xs font-semibold text-slate-800">
+                        City Landmarks
+                      </span>
+                    </div>
+                    <div className="mt-1 text-[10px] text-slate-400">
+                      {GLASGOW_LANDMARKS.length} landmarks
+                    </div>
+                  </div>
+                </label>
+              </div>
+            </div>
+          </section>
         </div>
 
         {/* Footer & Open Government Licence Attribution */}

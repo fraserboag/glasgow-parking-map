@@ -7,6 +7,7 @@ import {
   GLASGOW_DEFAULT_ZOOM,
   PARKING_LAYERS,
 } from '../config/layers';
+import { GLASGOW_LANDMARKS_GEOJSON } from '../config/landmarks';
 import { extractFeatureCoordinates, normalizeFeature } from '../services/arcgisProvider';
 import type {
   LayerId,
@@ -16,12 +17,13 @@ import type {
 } from '../types/parking';
 import { filterLayerGeoJson } from '../utils/spatial';
 
-const CARTO_POSITRON_STYLE = 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json';
+const CARTO_VOYAGER_STYLE = 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json';
 
 interface ParkingMapProps {
   initialCenter?: [number, number];
   initialZoom?: number;
   visibility: Record<LayerId, boolean>;
+  showLandmarks: boolean;
   layerData: Partial<Record<LayerId, FeatureCollection>>;
   activeFilter: QuickFilterId;
   liveByMatchKey: Map<string, LiveAvailability>;
@@ -44,51 +46,11 @@ function isWebGlSupported(): boolean {
   }
 }
 
-const CLUSTERED_LAYER_CONFIG: Array<{
-  layerId: LayerId;
-  sourceId: string;
-  clusterLayerId: string;
-  countLayerId: string;
-  color: string;
-  maxZoom: number;
-  radius: number;
-}> = [
-  {
-    layerId: 'parking-meters',
-    sourceId: 'src-parking-meters',
-    clusterLayerId: 'layer-parking-meters-cluster',
-    countLayerId: 'layer-parking-meters-cluster-count',
-    color: '#d97706',
-    maxZoom: 14,
-    radius: 42,
-  },
-  {
-    layerId: 'ev-chargers',
-    sourceId: 'src-ev-chargers',
-    clusterLayerId: 'layer-ev-chargers-cluster',
-    countLayerId: 'layer-ev-chargers-cluster-count',
-    color: '#65a30d',
-    maxZoom: 14,
-    radius: 42,
-  },
-  {
-    layerId: 'city-centre-on-street-all',
-    sourceId: 'src-city-centre-on-street-all',
-    clusterLayerId: 'layer-city-centre-on-street-all-cluster',
-    countLayerId: 'layer-city-centre-on-street-all-cluster-count',
-    color: '#7c3aed',
-    maxZoom: 15,
-    radius: 45,
-  },
-];
-
 const CLICK_PRIORITY_MAP_LAYERS: Array<{ mapLayerId: string; layerId: LayerId }> = [
   { mapLayerId: 'layer-council-car-parks-circle', layerId: 'council-car-parks' },
-  { mapLayerId: 'layer-city-centre-mscp-circle', layerId: 'city-centre-mscp' },
+  { mapLayerId: 'layer-private-car-parks-circle', layerId: 'private-car-parks' },
   { mapLayerId: 'layer-park-and-ride-circle', layerId: 'park-and-ride' },
-  { mapLayerId: 'layer-on-street-bays-line', layerId: 'on-street-bays' },
   { mapLayerId: 'layer-parking-meters-circle', layerId: 'parking-meters' },
-  { mapLayerId: 'layer-ev-chargers-circle', layerId: 'ev-chargers' },
   { mapLayerId: 'layer-city-centre-on-street-all-circle', layerId: 'city-centre-on-street-all' },
   { mapLayerId: 'layer-lez-zone-fill', layerId: 'lez-zone' },
 ];
@@ -99,6 +61,7 @@ export function ParkingMap({
   initialCenter,
   initialZoom,
   visibility,
+  showLandmarks,
   layerData,
   activeFilter,
   liveByMatchKey,
@@ -114,6 +77,7 @@ export function ParkingMap({
   const searchMarkerRef = useRef<maplibregl.Marker | null>(null);
   const userMarkerRef = useRef<maplibregl.Marker | null>(null);
   const liveMapRef = useRef(liveByMatchKey);
+  const showLandmarksRef = useRef(showLandmarks);
   const onSelectRef = useRef(onSelectFeature);
   const onViewportRef = useRef(onViewportChange);
   const [webglError, setWebglError] = useState<string | null>(() =>
@@ -123,6 +87,7 @@ export function ParkingMap({
   );
 
   liveMapRef.current = liveByMatchKey;
+  showLandmarksRef.current = showLandmarks;
   onSelectRef.current = onSelectFeature;
   onViewportRef.current = onViewportChange;
 
@@ -134,7 +99,7 @@ export function ParkingMap({
     try {
       map = new maplibregl.Map({
         container: containerRef.current,
-        style: CARTO_POSITRON_STYLE,
+        style: CARTO_VOYAGER_STYLE,
         center: initialCenter ?? GLASGOW_CENTER,
         zoom: initialZoom ?? GLASGOW_DEFAULT_ZOOM,
         minZoom: 10,
@@ -191,173 +156,97 @@ export function ParkingMap({
         },
       });
 
-      // 2. All City Centre On-Street Spaces (clustered)
+      // 2. City Centre On-Street Spaces (individual points, scaled & hidden when zoomed out)
       map.addSource('src-city-centre-on-street-all', {
         type: 'geojson',
         data: EMPTY_FC,
-        cluster: true,
-        clusterMaxZoom: 15,
-        clusterRadius: 45,
-      });
-      map.addLayer({
-        id: 'layer-city-centre-on-street-all-cluster',
-        type: 'circle',
-        source: 'src-city-centre-on-street-all',
-        filter: ['has', 'point_count'],
-        paint: {
-          'circle-color': '#7c3aed',
-          'circle-radius': ['step', ['get', 'point_count'], 14, 50, 18, 250, 22],
-          'circle-opacity': 0.85,
-          'circle-stroke-color': '#ffffff',
-          'circle-stroke-width': 2,
-        },
-      });
-      map.addLayer({
-        id: 'layer-city-centre-on-street-all-cluster-count',
-        type: 'symbol',
-        source: 'src-city-centre-on-street-all',
-        filter: ['has', 'point_count'],
-        layout: {
-          'text-field': ['get', 'point_count_abbreviated'],
-          'text-font': ['Open Sans Bold', 'Arial Unicode MS Bold'],
-          'text-size': 11,
-        },
-        paint: { 'text-color': '#ffffff' },
       });
       map.addLayer({
         id: 'layer-city-centre-on-street-all-circle',
         type: 'circle',
         source: 'src-city-centre-on-street-all',
-        filter: ['!', ['has', 'point_count']],
+        minzoom: 13.5,
         paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 3, 16, 5.5],
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 13.5, 2, 15, 3.5, 17, 5.5, 19, 7],
           'circle-color': [
             'case',
             ['==', ['to-string', ['get', 'disabled']], '1'],
             '#0284c7',
             '#7c3aed',
           ],
-          'circle-opacity': 0.85,
+          'circle-opacity': ['interpolate', ['linear'], ['zoom'], 13.5, 0, 14.2, 0.82],
           'circle-stroke-color': '#ffffff',
-          'circle-stroke-width': 1,
+          'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 13.5, 0, 15, 0.75, 17, 1.25],
+          'circle-stroke-opacity': ['interpolate', ['linear'], ['zoom'], 13.5, 0, 14.5, 0.9],
         },
       });
 
-      // 3. PfZ On-Street Parking Bays (lines)
-      map.addSource('src-on-street-bays', { type: 'geojson', data: EMPTY_FC });
+      // 3. Major City Landmarks (reference orientation layer, rendered below parking pins)
+      const initialLandmarkVisibility = showLandmarksRef.current ? 'visible' : 'none';
+      map.addSource('src-city-landmarks', {
+        type: 'geojson',
+        data: GLASGOW_LANDMARKS_GEOJSON,
+      });
       map.addLayer({
-        id: 'layer-on-street-bays-line',
-        type: 'line',
-        source: 'src-on-street-bays',
+        id: 'layer-city-landmarks-dot',
+        type: 'circle',
+        source: 'src-city-landmarks',
+        minzoom: 11,
         layout: {
-          'line-cap': 'round',
-          'line-join': 'round',
+          visibility: initialLandmarkVisibility,
         },
         paint: {
-          'line-color': [
-            'case',
-            ['in', 'Disabled', ['coalesce', ['get', 'Type'], '']],
-            '#2563eb',
-            '#0284c7',
-          ],
-          'line-width': ['interpolate', ['linear'], ['zoom'], 12, 3, 16, 6],
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 3, 15, 4.5],
+          'circle-color': '#334155',
+          'circle-stroke-color': '#ffffff',
+          'circle-stroke-width': 1.5,
+          'circle-opacity': 0.9,
+        },
+      });
+      map.addLayer({
+        id: 'layer-city-landmarks-label',
+        type: 'symbol',
+        source: 'src-city-landmarks',
+        minzoom: 11,
+        layout: {
+          visibility: initialLandmarkVisibility,
+          'text-field': ['get', 'name'],
+          'text-font': ['Open Sans Bold', 'Arial Unicode MS Bold'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 11, 10, 14, 11.5, 16, 12.5],
+          'text-variable-anchor': ['top', 'bottom', 'left', 'right'],
+          'text-radial-offset': 0.65,
+          'text-max-width': 11,
+          'symbol-sort-key': ['get', 'priority'],
+        },
+        paint: {
+          'text-color': '#1e293b',
+          'text-halo-color': 'rgba(255, 255, 255, 0.94)',
+          'text-halo-width': 2,
+          'text-halo-blur': 0.5,
         },
       });
 
-      // 4. Parking Meters (921 points — clustered!)
+      // 4. Parking Meters (921 individual points, scaled & hidden when zoomed out)
       map.addSource('src-parking-meters', {
         type: 'geojson',
         data: EMPTY_FC,
-        cluster: true,
-        clusterMaxZoom: 14,
-        clusterRadius: 42,
-      });
-      map.addLayer({
-        id: 'layer-parking-meters-cluster',
-        type: 'circle',
-        source: 'src-parking-meters',
-        filter: ['has', 'point_count'],
-        paint: {
-          'circle-color': '#d97706',
-          'circle-radius': ['step', ['get', 'point_count'], 13, 25, 16, 100, 20],
-          'circle-opacity': 0.88,
-          'circle-stroke-color': '#ffffff',
-          'circle-stroke-width': 2,
-        },
-      });
-      map.addLayer({
-        id: 'layer-parking-meters-cluster-count',
-        type: 'symbol',
-        source: 'src-parking-meters',
-        filter: ['has', 'point_count'],
-        layout: {
-          'text-field': ['get', 'point_count_abbreviated'],
-          'text-font': ['Open Sans Bold', 'Arial Unicode MS Bold'],
-          'text-size': 11,
-        },
-        paint: { 'text-color': '#ffffff' },
       });
       map.addLayer({
         id: 'layer-parking-meters-circle',
         type: 'circle',
         source: 'src-parking-meters',
-        filter: ['!', ['has', 'point_count']],
+        minzoom: 12,
         paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 4, 15, 6, 17, 7.5],
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 1.75, 13.5, 3.25, 15, 5, 17, 7],
           'circle-color': '#d97706',
+          'circle-opacity': ['interpolate', ['linear'], ['zoom'], 12, 0, 12.8, 0.88],
           'circle-stroke-color': '#ffffff',
-          'circle-stroke-width': 1.5,
-          'circle-opacity': 0.92,
+          'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 12, 0, 14, 1, 16, 1.5],
+          'circle-stroke-opacity': ['interpolate', ['linear'], ['zoom'], 12, 0, 13.5, 0.9],
         },
       });
 
-      // 5. Planned EV Charging Locations (EVCI — clustered!)
-      map.addSource('src-ev-chargers', {
-        type: 'geojson',
-        data: EMPTY_FC,
-        cluster: true,
-        clusterMaxZoom: 14,
-        clusterRadius: 42,
-      });
-      map.addLayer({
-        id: 'layer-ev-chargers-cluster',
-        type: 'circle',
-        source: 'src-ev-chargers',
-        filter: ['has', 'point_count'],
-        paint: {
-          'circle-color': '#65a30d',
-          'circle-radius': ['step', ['get', 'point_count'], 13, 25, 16, 100, 20],
-          'circle-opacity': 0.88,
-          'circle-stroke-color': '#ffffff',
-          'circle-stroke-width': 2,
-        },
-      });
-      map.addLayer({
-        id: 'layer-ev-chargers-cluster-count',
-        type: 'symbol',
-        source: 'src-ev-chargers',
-        filter: ['has', 'point_count'],
-        layout: {
-          'text-field': ['get', 'point_count_abbreviated'],
-          'text-font': ['Open Sans Bold', 'Arial Unicode MS Bold'],
-          'text-size': 11,
-        },
-        paint: { 'text-color': '#ffffff' },
-      });
-      map.addLayer({
-        id: 'layer-ev-chargers-circle',
-        type: 'circle',
-        source: 'src-ev-chargers',
-        filter: ['!', ['has', 'point_count']],
-        paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 4.5, 15, 7],
-          'circle-color': '#65a30d',
-          'circle-stroke-color': '#ffffff',
-          'circle-stroke-width': 1.5,
-        },
-      });
-
-      // 6. Park & Ride Sites
+      // 5. Park & Ride Sites
       map.addSource('src-park-and-ride', { type: 'geojson', data: EMPTY_FC });
       map.addLayer({
         id: 'layer-park-and-ride-circle',
@@ -383,12 +272,12 @@ export function ParkingMap({
         paint: { 'text-color': '#ffffff' },
       });
 
-      // 9. City Centre Multi-Storey Car Parks
-      map.addSource('src-city-centre-mscp', { type: 'geojson', data: EMPTY_FC });
+      // 6. Private & Other Car Parks
+      map.addSource('src-private-car-parks', { type: 'geojson', data: EMPTY_FC });
       map.addLayer({
-        id: 'layer-city-centre-mscp-circle',
+        id: 'layer-private-car-parks-circle',
         type: 'circle',
-        source: 'src-city-centre-mscp',
+        source: 'src-private-car-parks',
         paint: {
           'circle-radius': 11,
           'circle-color': [
@@ -409,9 +298,9 @@ export function ParkingMap({
         },
       });
       map.addLayer({
-        id: 'layer-city-centre-mscp-label',
+        id: 'layer-private-car-parks-label',
         type: 'symbol',
-        source: 'src-city-centre-mscp',
+        source: 'src-private-car-parks',
         layout: {
           'text-field': 'P',
           'text-size': 11,
@@ -459,49 +348,97 @@ export function ParkingMap({
         paint: { 'text-color': '#ffffff' },
       });
 
-      // Selected feature highlight ring
+      // Selected feature highlight ring (scaled per layer & zoom to match each icon's size)
       map.addSource('src-selected-highlight', { type: 'geojson', data: EMPTY_FC });
       map.addLayer({
         id: 'layer-selected-highlight',
         type: 'circle',
         source: 'src-selected-highlight',
         paint: {
-          'circle-radius': 17,
+          'circle-radius': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            12,
+            [
+              'match',
+              ['get', 'layerId'],
+              'parking-meters',
+              5,
+              'city-centre-on-street-all',
+              5,
+              'park-and-ride',
+              16,
+              17,
+            ],
+            13.5,
+            [
+              'match',
+              ['get', 'layerId'],
+              'parking-meters',
+              7,
+              'city-centre-on-street-all',
+              5,
+              'park-and-ride',
+              16,
+              17,
+            ],
+            15,
+            [
+              'match',
+              ['get', 'layerId'],
+              'parking-meters',
+              9.5,
+              'city-centre-on-street-all',
+              7.25,
+              'park-and-ride',
+              16,
+              17,
+            ],
+            17,
+            [
+              'match',
+              ['get', 'layerId'],
+              'parking-meters',
+              11.5,
+              'city-centre-on-street-all',
+              9.75,
+              'park-and-ride',
+              16,
+              17,
+            ],
+            19,
+            [
+              'match',
+              ['get', 'layerId'],
+              'parking-meters',
+              11.5,
+              'city-centre-on-street-all',
+              11.25,
+              'park-and-ride',
+              16,
+              17,
+            ],
+          ],
           'circle-color': 'rgba(37, 99, 235, 0.15)',
           'circle-stroke-color': '#2563eb',
-          'circle-stroke-width': 2.5,
+          'circle-stroke-width': [
+            'match',
+            ['get', 'layerId'],
+            'parking-meters',
+            2,
+            'city-centre-on-street-all',
+            2,
+            2.5,
+          ],
         },
       });
 
       isStyleReadyRef.current = true;
     });
 
-    // Click handler: clusters zoom in, individual features open detail panel
-    map.on('click', async (event) => {
-      // 1. Check clustered layers first
-      for (const cl of CLUSTERED_LAYER_CONFIG) {
-        if (!map.getLayer(cl.clusterLayerId)) continue;
-        if (map.getLayoutProperty(cl.clusterLayerId, 'visibility') === 'none') continue;
-        const clusterHits = map.queryRenderedFeatures(event.point, {
-          layers: [cl.clusterLayerId],
-        });
-        if (clusterHits.length > 0) {
-          const clusterId = clusterHits[0].properties?.cluster_id as number | undefined;
-          const coords = extractFeatureCoordinates(clusterHits[0].geometry);
-          const src = map.getSource(cl.sourceId) as maplibregl.GeoJSONSource | undefined;
-          if (src && clusterId !== undefined && coords) {
-            try {
-              const zoom = await src.getClusterExpansionZoom(clusterId);
-              map.easeTo({ center: coords, zoom: Math.min(zoom + 0.5, 17.5) });
-            } catch {
-              map.easeTo({ center: coords, zoom: map.getZoom() + 2 });
-            }
-          }
-          return;
-        }
-      }
-
-      // 2. Check individual features in priority order
+    // Click handler: individual features open detail panel in priority order
+    map.on('click', (event) => {
       const activeLayers = CLICK_PRIORITY_MAP_LAYERS.filter((entry) => {
         const lyr = map.getLayer(entry.mapLayerId);
         if (!lyr) return false;
@@ -543,10 +480,9 @@ export function ParkingMap({
 
     // Pointer cursor on hover
     map.on('mousemove', (event) => {
-      const interactiveIds = [
-        ...CLUSTERED_LAYER_CONFIG.map((c) => c.clusterLayerId),
-        ...CLICK_PRIORITY_MAP_LAYERS.map((l) => l.mapLayerId),
-      ].filter((id) => Boolean(map.getLayer(id)));
+      const interactiveIds = CLICK_PRIORITY_MAP_LAYERS.map((l) => l.mapLayerId).filter((id) =>
+        Boolean(map.getLayer(id)),
+      );
       if (interactiveIds.length === 0) return;
       const hits = map.queryRenderedFeatures(event.point, { layers: interactiveIds });
       map.getCanvas().style.cursor = hits.length > 0 ? 'pointer' : '';
@@ -614,8 +550,6 @@ export function ParkingMap({
         const suffixIds = [
           `layer-${layer.id}-circle`,
           `layer-${layer.id}-label`,
-          `layer-${layer.id}-cluster`,
-          `layer-${layer.id}-cluster-count`,
           `layer-${layer.id}-line`,
           `layer-${layer.id}-fill`,
           `layer-${layer.id}-outline`,
@@ -634,6 +568,32 @@ export function ParkingMap({
       map.once('load', sync);
     }
   }, [activeFilter, layerData, liveByMatchKey, visibility]);
+
+  // Sync City Landmarks reference layer visibility
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    const syncLandmarks = () => {
+      if (!isStyleReadyRef.current) return;
+      const vis = showLandmarks ? 'visible' : 'none';
+      for (const id of ['layer-city-landmarks-dot', 'layer-city-landmarks-label']) {
+        if (map.getLayer(id)) {
+          map.setLayoutProperty(id, 'visibility', vis);
+        }
+      }
+    };
+
+    if (isStyleReadyRef.current) {
+      syncLandmarks();
+      return;
+    }
+
+    map.once('load', syncLandmarks);
+    return () => {
+      map.off('load', syncLandmarks);
+    };
+  }, [showLandmarks]);
 
   // Sync selected feature highlight ring
   useEffect(() => {
@@ -655,7 +615,9 @@ export function ParkingMap({
                 type: 'Point',
                 coordinates: selectedFeature.coordinates,
               },
-              properties: {},
+              properties: {
+                layerId: selectedFeature.layerId,
+              },
             },
           ],
         });

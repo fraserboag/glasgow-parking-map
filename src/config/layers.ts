@@ -8,7 +8,7 @@ export const PARKING_LAYERS: LayerConfig[] = [
     id: 'council-car-parks',
     name: 'Council Car Parks',
     shortName: 'Council Car Parks',
-    description: 'Glasgow City Council pay & display and barrier-controlled car parks',
+    description: 'Glasgow City Council surface & multi-storey car parks',
     category: 'car-parks',
     url: 'https://www.mapping.glasgow.gov.uk/arcgis_web/rest/services/OPEN_DATA/Car_Parks/MapServer/0',
     fallbackUrl: '/data/fallback/council-car-parks.geojson',
@@ -21,10 +21,10 @@ export const PARKING_LAYERS: LayerConfig[] = [
     v2LiveEnabled: true,
   },
   {
-    id: 'city-centre-mscp',
-    name: 'City Centre Multi-Storey Car Parks',
-    shortName: 'Multi-Storey',
-    description: 'City centre multi-storey car parks with total, disabled & EV bay counts',
+    id: 'private-car-parks',
+    name: 'Private & Other Car Parks',
+    shortName: 'Private & Other',
+    description: 'Private multi-storey car parks (NCP, Q-Park, shopping centres) & NHS',
     category: 'car-parks',
     url: 'https://services2.arcgis.com/Ne8d9gKn5SJ3eAaw/arcgis/rest/services/Parking_spaces_city_centre/FeatureServer/1',
     fallbackUrl: '/data/fallback/city-centre-mscp.geojson',
@@ -51,23 +51,9 @@ export const PARKING_LAYERS: LayerConfig[] = [
     sourceLabel: 'GlasgowGIS',
   },
   {
-    id: 'on-street-bays',
-    name: 'City Centre On-Street Bays',
-    shortName: 'On-Street Bays',
-    description: 'Marked central core on-street bays including Blue Badge disabled bays',
-    category: 'on-street',
-    url: 'https://services2.arcgis.com/Ne8d9gKn5SJ3eAaw/arcgis/rest/services/PfZ_On_Street_Parking/FeatureServer/1',
-    geometryType: 'line',
-    color: '#0284c7', // Sky 600
-    strokeColor: '#0369a1',
-    defaultVisible: true,
-    maxRecordCount: 2000,
-    sourceLabel: 'GlasgowGIS',
-  },
-  {
     id: 'city-centre-on-street-all',
-    name: 'All City Centre On-Street Spaces',
-    shortName: 'All On-Street',
+    name: 'City Centre On-Street Spaces',
+    shortName: 'On-Street Spaces',
     description: 'Full city centre inventory of on-street parking spaces',
     category: 'on-street',
     url: 'https://services2.arcgis.com/Ne8d9gKn5SJ3eAaw/arcgis/rest/services/Parking_spaces_city_centre/FeatureServer/2',
@@ -107,20 +93,6 @@ export const PARKING_LAYERS: LayerConfig[] = [
     maxRecordCount: 2000,
     sourceLabel: 'GlasgowGIS Transport Strategy',
   },
-  {
-    id: 'ev-chargers',
-    name: 'Planned EV Charging Network (EVCI)',
-    shortName: 'Planned EVCI',
-    description: 'Planned Glasgow EVCI charging locations',
-    category: 'ev-transit',
-    url: 'https://services2.arcgis.com/Ne8d9gKn5SJ3eAaw/arcgis/rest/services/Proposed_EVCI_Locations/FeatureServer/0',
-    geometryType: 'point',
-    color: '#65a30d', // Lime 600
-    strokeColor: '#ffffff',
-    defaultVisible: false,
-    maxRecordCount: 1000,
-    sourceLabel: 'GlasgowGIS EVCI',
-  },
 ];
 
 export const LAYER_BY_ID: Record<string, LayerConfig> = Object.fromEntries(
@@ -131,5 +103,5 @@ export const CATEGORY_LABELS: Record<LayerConfig['category'], string> = {
   'car-parks': 'Car Parks',
   'on-street': 'On-Street & Meters',
   zones: 'Zones & Restrictions',
-  'ev-transit': 'EV & Park & Ride',
+  'ev-transit': 'Park & Ride',
 };

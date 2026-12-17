@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FeatureCollection } from 'geojson';
 import { LAYER_BY_ID, PARKING_LAYERS } from '../config/layers';
 import { clearLayerCache, fetchLayerGeoJson, normalizeMatchKey } from '../services/arcgisProvider';
@@ -7,6 +7,7 @@ import {
   type LiveAvailabilityRecord,
 } from '../services/liveAvailabilityProvider';
 import type { LayerId, LayerLoadState, LiveAvailability } from '../types/parking';
+import { reconcileCarParkLayers } from '../utils/spatial';
 
 type VisibilityMap = Record<LayerId, boolean>;
 type DataMap = Partial<Record<LayerId, FeatureCollection>>;
@@ -37,10 +38,34 @@ export function useParkingLayers(initialLayers?: LayerId[]) {
   const [visibility, setVisibility] = useState<VisibilityMap>(() =>
     buildInitialVisibility(initialLayers),
   );
-  const [layerData, setLayerData] = useState<DataMap>({});
-  const [loadStates, setLoadStates] = useState<LoadStateMap>(buildInitialLoadStates);
+  const [rawLayerData, setRawLayerData] = useState<DataMap>({});
+  const [rawLoadStates, setRawLoadStates] = useState<LoadStateMap>(buildInitialLoadStates);
   const [liveByMatchKey, setLiveByMatchKey] = useState<Map<string, LiveAvailability>>(new Map());
   const inFlightRef = useRef<Set<LayerId>>(new Set());
+
+  const { layerData, loadStates } = useMemo(() => {
+    const { councilFc, privateFc } = reconcileCarParkLayers(
+      rawLayerData['council-car-parks'],
+      rawLayerData['private-car-parks'],
+    );
+    const nextData: DataMap = {
+      ...rawLayerData,
+      ...(councilFc ? { 'council-car-parks': councilFc } : {}),
+      ...(privateFc ? { 'private-car-parks': privateFc } : {}),
+    };
+    const nextStates: LoadStateMap = {
+      ...rawLoadStates,
+      ...(privateFc
+        ? {
+            'private-car-parks': {
+              ...rawLoadStates['private-car-parks'],
+              featureCount: privateFc.features.length,
+            },
+          }
+        : {}),
+    };
+    return { layerData: nextData, loadStates: nextStates };
+  }, [rawLayerData, rawLoadStates]);
 
   const loadLayer = useCallback(async (layerId: LayerId, bypassCache = false) => {
     const config = LAYER_BY_ID[layerId];
@@ -48,15 +73,15 @@ export function useParkingLayers(initialLayers?: LayerId[]) {
     if (inFlightRef.current.has(layerId)) return;
 
     inFlightRef.current.add(layerId);
-    setLoadStates((prev) => ({
+    setRawLoadStates((prev) => ({
       ...prev,
       [layerId]: { ...prev[layerId], status: 'loading', error: undefined, isFallback: false },
     }));
 
     try {
       const { data: geojson, isFallback } = await fetchLayerGeoJson(config, undefined, bypassCache);
-      setLayerData((prev) => ({ ...prev, [layerId]: geojson }));
-      setLoadStates((prev) => ({
+      setRawLayerData((prev) => ({ ...prev, [layerId]: geojson }));
+      setRawLoadStates((prev) => ({
         ...prev,
         [layerId]: {
           status: 'loaded',
@@ -67,7 +92,7 @@ export function useParkingLayers(initialLayers?: LayerId[]) {
       }));
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to load layer';
-      setLoadStates((prev) => ({
+      setRawLoadStates((prev) => ({
         ...prev,
         [layerId]: {
           ...prev[layerId],

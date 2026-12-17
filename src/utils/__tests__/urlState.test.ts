@@ -6,13 +6,11 @@ import { buildUrlQuery, inferLayerIdFromFeatureId } from '../urlState';
 describe('urlState share helpers', () => {
   it('infers the correct layer ID for every feature ID prefix', () => {
     expect(inferLayerIdFromFeatureId('council-42')).toBe('council-car-parks');
-    expect(inferLayerIdFromFeatureId('mscp-7')).toBe('city-centre-mscp');
+    expect(inferLayerIdFromFeatureId('private-7')).toBe('private-car-parks');
     expect(inferLayerIdFromFeatureId('meter-105')).toBe('parking-meters');
-    expect(inferLayerIdFromFeatureId('bay-88')).toBe('on-street-bays');
     expect(inferLayerIdFromFeatureId('cc-space-301')).toBe('city-centre-on-street-all');
     expect(inferLayerIdFromFeatureId('pnr-4')).toBe('park-and-ride');
     expect(inferLayerIdFromFeatureId('lez-1')).toBe('lez-zone');
-    expect(inferLayerIdFromFeatureId('ev-19')).toBe('ev-chargers');
     expect(inferLayerIdFromFeatureId('unknown-1')).toBeNull();
   });
 
@@ -21,18 +19,18 @@ describe('urlState share helpers', () => {
       lat: 55.861234,
       lng: -4.250123,
       zoom: 16,
-      layers: ['council-car-parks', 'city-centre-mscp'],
+      layers: ['council-car-parks', 'private-car-parks'],
       filter: 'ev',
-      selectedId: 'mscp-7',
+      selectedId: 'private-7',
     });
 
     const params = new URLSearchParams(query);
     expect(params.get('lat')).toBe('55.86123');
     expect(params.get('lng')).toBe('-4.25012');
     expect(params.get('z')).toBe('16.0');
-    expect(params.get('layers')).toBe('council-car-parks,city-centre-mscp');
+    expect(params.get('layers')).toBe('council-car-parks,private-car-parks');
     expect(params.get('filter')).toBe('ev');
-    expect(params.get('selected')).toBe('mscp-7');
+    expect(params.get('selected')).toBe('private-7');
   });
 });
 
@@ -60,13 +58,13 @@ describe('findFeatureById', () => {
     ],
   };
 
-  const evFc: FeatureCollection = {
+  const pnrFc: FeatureCollection = {
     type: 'FeatureCollection',
     features: [
       {
         type: 'Feature',
-        geometry: { type: 'Point', coordinates: [-4.248, 55.859] },
-        properties: { OBJECTID: 19, Name: 'George Street EV Hub', No_22: 4 },
+        geometry: { type: 'Point', coordinates: [-4.294, 55.854] },
+        properties: { FID: 4, Location: 'Shields Road Park and Ride', Status: 'Current' },
       },
     ],
   };
@@ -83,9 +81,9 @@ describe('findFeatureById', () => {
   };
 
   const layerData = {
-    'city-centre-mscp': mscpFc,
+    'private-car-parks': mscpFc,
     'council-car-parks': councilFc,
-    'ev-chargers': evFc,
+    'park-and-ride': pnrFc,
     'parking-meters': meterFc,
   };
 
@@ -97,10 +95,10 @@ describe('findFeatureById', () => {
     expect(found?.coordinates).toEqual([-4.255, 55.862]);
   });
 
-  it('finds non-car-park features such as EV chargers and parking meters', () => {
-    const ev = findFeatureById(layerData, 'ev-19');
-    expect(ev?.kind).toBe('ev_charger');
-    expect(ev?.name).toBe('George Street EV Hub');
+  it('finds non-car-park features such as Park & Ride sites and parking meters', () => {
+    const pnr = findFeatureById(layerData, 'pnr-4');
+    expect(pnr?.kind).toBe('park_and_ride');
+    expect(pnr?.name).toBe('Shields Road Park and Ride');
 
     const meter = findFeatureById(layerData, 'meter-105');
     expect(meter?.kind).toBe('parking_meter');
@@ -108,7 +106,7 @@ describe('findFeatureById', () => {
   });
 
   it('returns null when the feature ID is not present in loaded layers', () => {
-    expect(findFeatureById(layerData, 'ev-999')).toBeNull();
-    expect(findFeatureById(layerData, 'pnr-1')).toBeNull();
+    expect(findFeatureById(layerData, 'pnr-999')).toBeNull();
+    expect(findFeatureById(layerData, 'meter-999')).toBeNull();
   });
 });

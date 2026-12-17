@@ -20,17 +20,13 @@ const ALLOWED_LAYERS: Record<string, AllowedLayer> = {
     url: 'https://www.mapping.glasgow.gov.uk/arcgis_web/rest/services/OPEN_DATA/Car_Parks/MapServer/0',
     maxRecordCount: 1000,
   },
-  'city-centre-mscp': {
+  'private-car-parks': {
     url: 'https://services2.arcgis.com/Ne8d9gKn5SJ3eAaw/arcgis/rest/services/Parking_spaces_city_centre/FeatureServer/1',
     maxRecordCount: 1000,
   },
   'parking-meters': {
     url: 'https://services2.arcgis.com/Ne8d9gKn5SJ3eAaw/arcgis/rest/services/ParkingMeters/FeatureServer/0',
     maxRecordCount: 1000,
-  },
-  'on-street-bays': {
-    url: 'https://services2.arcgis.com/Ne8d9gKn5SJ3eAaw/arcgis/rest/services/PfZ_On_Street_Parking/FeatureServer/1',
-    maxRecordCount: 2000,
   },
   'city-centre-on-street-all': {
     url: 'https://services2.arcgis.com/Ne8d9gKn5SJ3eAaw/arcgis/rest/services/Parking_spaces_city_centre/FeatureServer/2',
@@ -43,10 +39,6 @@ const ALLOWED_LAYERS: Record<string, AllowedLayer> = {
   'park-and-ride': {
     url: 'https://services2.arcgis.com/Ne8d9gKn5SJ3eAaw/arcgis/rest/services/Park_and_Ride/FeatureServer/3',
     maxRecordCount: 2000,
-  },
-  'ev-chargers': {
-    url: 'https://services2.arcgis.com/Ne8d9gKn5SJ3eAaw/arcgis/rest/services/Proposed_EVCI_Locations/FeatureServer/0',
-    maxRecordCount: 1000,
   },
 };
 

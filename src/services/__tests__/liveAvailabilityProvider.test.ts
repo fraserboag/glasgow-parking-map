@@ -28,8 +28,8 @@ const BASE_CAR_PARKS: CarPark[] = [
   },
   {
     kind: 'car_park',
-    id: 'mscp-1',
-    layerId: 'city-centre-mscp',
+    id: 'private-1',
+    layerId: 'private-car-parks',
     name: 'Buchanan Galleries',
     coordinates: [-4.251, 55.865],
     address: 'North Hanover St',
@@ -61,7 +61,7 @@ describe('liveAvailabilityProvider', () => {
         },
       },
       {
-        carParkId: 'mscp-1',
+        carParkId: 'private-1',
         carParkName: 'Different Name',
         availability: {
           spacesAvailable: 0,

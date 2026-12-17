@@ -6,7 +6,7 @@
     <title>Glasgow Parking Map | Car Parks, On-Street Bays &amp; LEZ</title>
     <meta
       name="description"
-      content="Interactive Glasgow parking map showing council &amp; multi-storey car parks, on-street bays, parking meters, Park &amp; Ride, EV chargers, and the Low Emission Zone."
+      content="Interactive Glasgow parking map showing council &amp; multi-storey car parks, on-street bays, parking meters, Park &amp; Ride, EV bays, and the Low Emission Zone."
     />
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
     <meta name="theme-color" content="#1d4ed8" />
@@ -29,7 +29,7 @@
     <meta property="og:title" content="Glasgow Parking Map | Car Parks, On-Street Bays &amp; LEZ" />
     <meta
       property="og:description"
-      content="Find Glasgow City Council &amp; multi-storey car parks, on-street bays, parking meters, Blue Badge spaces, Park &amp; Ride sites, EV chargers, and parking outside the LEZ."
+      content="Find Glasgow City Council &amp; multi-storey car parks, on-street bays, parking meters, Blue Badge spaces, Park &amp; Ride sites, EV bays, and parking outside the LEZ."
     />
     <meta property="og:url" content="%SITE_URL%/" />
     <meta property="og:image" content="%SITE_URL%/og-image.jpg" />
@@ -46,7 +46,7 @@
     <meta name="twitter:title" content="Glasgow Parking Map | Car Parks, On-Street Bays &amp; LEZ" />
     <meta
       name="twitter:description"
-      content="Interactive map of Glasgow car parks, multi-storey parking, on-street bays, parking meters, Park &amp; Ride sites, EV chargers, and the Low Emission Zone."
+      content="Interactive map of Glasgow car parks, multi-storey parking, on-street bays, parking meters, Park &amp; Ride sites, EV bays, and the Low Emission Zone."
     />
     <meta name="twitter:image" content="%SITE_URL%/og-image.jpg" />
     <meta
@@ -71,7 +71,7 @@
             "name": "Glasgow Parking Map",
             "url": "%SITE_URL%/",
             "inLanguage": "en-GB",
-            "description": "Interactive map of Glasgow City Council car parks, multi-storey car parks, on-street parking bays, parking meters, Park & Ride sites, EV chargers, and the Low Emission Zone."
+            "description": "Interactive map of Glasgow City Council car parks, multi-storey car parks, on-street parking bays, parking meters, Park & Ride sites, EV bays, and the Low Emission Zone."
           },
           {
             "@type": "WebApplication",
@@ -83,7 +83,7 @@
             "browserRequirements": "Requires JavaScript and WebGL",
             "isAccessibleForFree": true,
             "inLanguage": "en-GB",
-            "description": "Explore Glasgow council car parks, city centre multi-storey car parks, on-street parking bays, pay & display meters, Blue Badge disabled spaces, Park & Ride sites, EV charging locations, and the Glasgow Low Emission Zone boundary.",
+            "description": "Explore Glasgow council car parks, city centre multi-storey car parks, on-street parking bays, pay & display meters, Blue Badge disabled spaces, Park & Ride sites, EV charging bays, and the Glasgow Low Emission Zone boundary.",
             "areaServed": {
               "@type": "City",
               "name": "Glasgow",
@@ -95,7 +95,6 @@
               "Glasgow Low Emission Zone (LEZ) boundary and outside-LEZ filter",
               "On-street parking bays and pay & display parking meters",
               "Rail and Subway Park & Ride sites across Greater Glasgow",
-              "Planned EVCI electric vehicle charging locations",
               "Glasgow address, landmark, and postcode search with nearest car parks"
             ],
             "license": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
@@ -125,15 +124,15 @@
                 "name": "Does the Glasgow Parking Map show Blue Badge disabled parking bays?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Yes. Use the Blue Badge quick filter to highlight car parks with dedicated disabled bays, and inspect the City Centre On-Street Bays layer to locate marked central core disabled parking bays."
+                  "text": "Yes. Use the Blue Badge quick filter to highlight car parks with dedicated disabled bays, and toggle the City Centre On-Street Spaces layer to locate city centre disabled on-street spaces."
                 }
               },
               {
                 "@type": "Question",
-                "name": "Are Park & Ride sites and EV charging locations included?",
+                "name": "Are Park & Ride sites and EV charging bays included?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Yes. The map includes Glasgow Subway and rail Park & Ride sites, multi-storey car parks with EV charging bays (via the EV Bays filter), and a toggleable layer for planned Glasgow EVCI charging locations."
+                  "text": "Yes. The map includes Glasgow Subway and rail Park & Ride sites and multi-storey car parks with EV charging bays (via the EV Bays filter)."
                 }
               },
               {
@@ -158,17 +157,17 @@
         <p class="mt-3 text-base leading-relaxed text-slate-600">
           Interactive map of Glasgow City Council car parks, city centre multi-storey car parks,
           on-street parking bays, pay &amp; display meters, Blue Badge disabled bays, Subway &amp;
-          rail Park &amp; Ride sites, EV charging locations, and the Glasgow Low Emission Zone (LEZ).
+          rail Park &amp; Ride sites, EV charging bays, and the Glasgow Low Emission Zone (LEZ).
         </p>
 
         <section class="mt-8">
           <h2 class="text-xl font-semibold text-slate-900">Map Layers &amp; Filters</h2>
           <ul class="mt-3 list-disc space-y-1.5 pl-5 text-sm text-slate-700">
-            <li><strong>Council Car Parks:</strong> Glasgow City Council pay &amp; display and barrier-controlled car parks across the city centre and West End.</li>
-            <li><strong>City Centre Multi-Storey Car Parks:</strong> Total spaces, Blue Badge disabled bays, and EV bay counts for major car parks including Buchanan Galleries, St Enoch Shopping Centre, Concert Square, Cambridge Street, Dundasvale, Cadogan Square, Charing Cross, Duke Street, and Oswald Street (Central Station).</li>
+            <li><strong>Council Car Parks:</strong> Glasgow City Council surface and multi-storey car parks across the city centre and West End, with space counts and tariff links.</li>
+            <li><strong>Private &amp; Other Car Parks:</strong> Private multi-storey car parks (NCP, Q-Park, Buchanan Galleries, St Enoch Shopping Centre) and NHS sites with total, Blue Badge disabled, and EV bay counts.</li>
             <li><strong>Low Emission Zone (LEZ):</strong> Official Glasgow City Centre LEZ enforcement boundary with a one-tap <em>Outside LEZ</em> filter.</li>
-            <li><strong>On-Street Bays &amp; Parking Meters:</strong> Central core marked on-street bays (including Blue Badge spaces) and over 900 pay &amp; display parking meters with zone names.</li>
-            <li><strong>Park &amp; Ride &amp; EV Charging:</strong> Current Glasgow Subway &amp; rail Park &amp; Ride sites plus planned EVCI charging locations.</li>
+            <li><strong>Parking Meters &amp; City Centre On-Street Spaces:</strong> Over 900 pay &amp; display parking meters with zone names across Glasgow, plus a toggleable inventory of city centre on-street spaces (including Blue Badge spaces).</li>
+            <li><strong>Park &amp; Ride:</strong> Current Glasgow Subway &amp; rail Park &amp; Ride sites across Greater Glasgow.</li>
           </ul>
         </section>
 
@@ -185,7 +184,7 @@
             </div>
             <div>
               <dt class="font-semibold text-slate-900">Does the map show Blue Badge disabled parking bays?</dt>
-              <dd class="mt-1">Yes. Filter by Blue Badge to find car parks with disabled bays, or inspect the City Centre On-Street Bays layer for central disabled spaces.</dd>
+              <dd class="mt-1">Yes. Filter by Blue Badge to find car parks with disabled bays, or toggle the City Centre On-Street Spaces layer for city centre disabled spaces.</dd>
             </div>
           </dl>
         </section>

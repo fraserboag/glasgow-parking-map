@@ -34,14 +34,12 @@ This repository includes production Vercel configuration out of the box:
 ## Features (Version 1)
 
 - **Verified Live Council Data Layers** (all loaded independently with per-layer status & retry):
-  - **Council Car Parks** (18 Pay & Display and Barrier Control car parks)
-  - **City Centre Multi-Storey Car Parks** (23 car parks with Total, Disabled, and EV bay counts)
+  - **Council Car Parks** (18 Glasgow City Council surface & multi-storey car parks, enriched with total, disabled, and EV bay counts)
+  - **Private & Other Car Parks** (17 private multi-storey car parks & NHS sites with total, disabled, and EV bay counts, deduplicated against council sites)
   - **Parking Meters & Zones** (921 pay & display machines including their Controlled/Restricted Parking Zone name)
-  - **City Centre On-Street Bays** (61 central core bay segments including Blue Badge bays)
   - **Park & Ride Sites** (10 current rail & subway Park & Ride locations)
   - **Low Emission Zone (LEZ)** (official Glasgow City Centre LEZ boundary)
-  - **EV Charging Locations (EVCI)** (689 planned EVCI locations with 7 kW / 22 kW / 50 kW counts, toggleable)
-  - **All City Centre On-Street Spaces** (3,273 spaces, lazy-loaded with automatic ArcGIS `resultOffset` pagination)
+  - **City Centre On-Street Spaces** (3,273 spaces, lazy-loaded with automatic ArcGIS `resultOffset` pagination)
 - **Rich Inspection Panel:** Clean, human-readable labels (no raw uppercase GIS field names), capacity summaries, direct Google Maps directions, and official `glasgow.gov.uk` links.
 - **Glasgow Address & Postcode Search:** Debounced OpenStreetMap Nominatim search bounded to Greater Glasgow, plus a **Locate Me** geolocation button.
 - **Resilient Caching & Pagination:** 30-minute in-memory + `sessionStorage` cache and automatic ArcGIS `exceededTransferLimit` pagination.
@@ -52,7 +50,7 @@ See [DATA_SOURCES.md](./DATA_SOURCES.md) for the full Phase 1 API audit, broken 
 
 ## Configuring Data Layers
 
-All layers are declaratively registered in [`src/config/layers.ts`](./src/config/layers.ts) and normalized into typed domain models (`CarPark`, `ParkingMeter`, `ParkingBay`, `ParkingZone`, `ParkAndRideSite`, `EvCharger`) inside [`src/services/arcgisProvider.ts`](./src/services/arcgisProvider.ts).
+All layers are declaratively registered in [`src/config/layers.ts`](./src/config/layers.ts) and normalized into typed domain models (`CarPark`, `ParkingMeter`, `ParkingBay`, `ParkingZone`, `ParkAndRideSite`) inside [`src/services/arcgisProvider.ts`](./src/services/arcgisProvider.ts).
 
 To add or replace a layer (for example, if Glasgow City Council publishes a new public CPZ polygon or Motorcycle Bays FeatureServer):
 1. Add the layer config entry in `src/config/layers.ts`.

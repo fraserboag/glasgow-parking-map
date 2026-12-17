@@ -1,6 +1,6 @@
 import type { Feature, FeatureCollection, Geometry, Position } from 'geojson';
 import type { CarPark, LayerId, ParkingFeature, QuickFilterId } from '../types/parking';
-import { extractFeatureCoordinates, normalizeFeature } from '../services/arcgisProvider';
+import { extractFeatureCoordinates, normalizeFeature, normalizeMatchKey } from '../services/arcgisProvider';
 import { inferLayerIdFromFeatureId } from './urlState';
 
 const EARTH_RADIUS_M = 6_371_000;
@@ -98,6 +98,84 @@ function toNumber(v: unknown): number {
   return 0;
 }
 
+function isCouncilOperator(props: Record<string, unknown>): boolean {
+  const operator = String(props.Operator ?? '').trim().toLowerCase();
+  return operator === 'city parking' || operator.includes('glasgow city council');
+}
+
+/**
+ * Merges and deduplicates the two Glasgow ArcGIS car park datasets:
+ * - Enriches Council car parks with capacity, disabled, EV, postcode & address
+ *   fields from matching City Centre Multi-Storey records.
+ * - Filters those council-operated sites out of Private & Other Car Parks so no
+ *   site is plotted twice on the map.
+ */
+export function reconcileCarParkLayers(
+  rawCouncilFc?: FeatureCollection,
+  rawPrivateFc?: FeatureCollection,
+): {
+  councilFc?: FeatureCollection;
+  privateFc?: FeatureCollection;
+} {
+  const councilKeys = new Set<string>();
+  if (rawCouncilFc) {
+    for (const feat of rawCouncilFc.features) {
+      const name = String(feat.properties?.NAME ?? '');
+      const key = normalizeMatchKey(name);
+      if (key) councilKeys.add(key);
+    }
+  }
+
+  const mscpByKey = new Map<string, Record<string, unknown>>();
+  if (rawPrivateFc) {
+    for (const feat of rawPrivateFc.features) {
+      const props = (feat.properties ?? {}) as Record<string, unknown>;
+      const key = normalizeMatchKey(String(props.Name ?? ''));
+      if (key) {
+        mscpByKey.set(key, props);
+      }
+    }
+  }
+
+  const councilFc: FeatureCollection | undefined = rawCouncilFc
+    ? {
+        type: 'FeatureCollection',
+        features: rawCouncilFc.features.map((feat) => {
+          const props = (feat.properties ?? {}) as Record<string, unknown>;
+          const key = normalizeMatchKey(String(props.NAME ?? ''));
+          const match = key ? mscpByKey.get(key) : undefined;
+          if (!match) return feat;
+          return {
+            ...feat,
+            properties: {
+              ...props,
+              Total: match.Total,
+              Disabled: match.Disabled,
+              EV_spaces: match.EV_spaces,
+              Postcode: match.Postcode,
+              Address: match.Address,
+              Operator: match.Operator,
+            },
+          };
+        }),
+      }
+    : undefined;
+
+  const privateFc: FeatureCollection | undefined = rawPrivateFc
+    ? {
+        type: 'FeatureCollection',
+        features: rawPrivateFc.features.filter((feat) => {
+          const props = (feat.properties ?? {}) as Record<string, unknown>;
+          if (isCouncilOperator(props)) return false;
+          const key = normalizeMatchKey(String(props.Name ?? ''));
+          return !key || !councilKeys.has(key);
+        }),
+      }
+    : undefined;
+
+  return { councilFc, privateFc };
+}
+
 /**
  * Filters a layer's GeoJSON according to the active Quick Filter pill.
  */
@@ -113,7 +191,7 @@ export function filterLayerGeoJson(
     const props = (feat.properties ?? {}) as Record<string, unknown>;
 
     if (filter === 'multi-storey') {
-      if (layerId === 'city-centre-mscp') return true;
+      if (layerId === 'private-car-parks') return true;
       if (layerId === 'council-car-parks') {
         const worktext = String(props.WORKTEXT ?? '').toLowerCase();
         return worktext.includes('multi storey') || worktext.includes('multi-storey');
@@ -123,10 +201,7 @@ export function filterLayerGeoJson(
     }
 
     if (filter === 'disabled') {
-      if (layerId === 'city-centre-mscp') return toNumber(props.Disabled) > 0;
-      if (layerId === 'on-street-bays') {
-        return String(props.Type ?? '').toLowerCase().includes('disabled');
-      }
+      if (layerId === 'private-car-parks') return toNumber(props.Disabled) > 0;
       if (layerId === 'city-centre-on-street-all') {
         return String(props.disabled ?? '0') === '1';
       }
@@ -136,19 +211,20 @@ export function filterLayerGeoJson(
     }
 
     if (filter === 'ev') {
-      if (layerId === 'city-centre-mscp') return toNumber(props.EV_spaces) > 0;
-      if (layerId === 'ev-chargers') return true;
+      if (layerId === 'private-car-parks' || layerId === 'council-car-parks') {
+        return toNumber(props.EV_spaces) > 0;
+      }
       if (layerId === 'lez-zone') return true;
       return false;
     }
 
     if (filter === 'council') {
       if (layerId === 'council-car-parks') return true;
-      if (layerId === 'city-centre-mscp') {
-        const own = String(props.Ownership ?? '').toLowerCase();
-        return own === 'council' || own === 'public';
-      }
-      if (layerId === 'lez-zone' || layerId === 'parking-meters' || layerId === 'on-street-bays') {
+      if (
+        layerId === 'lez-zone' ||
+        layerId === 'parking-meters' ||
+        layerId === 'city-centre-on-street-all'
+      ) {
         return true;
       }
       return false;
@@ -192,7 +268,7 @@ export function getCarParkList(
   const items: NearestCarParkItem[] = [];
   const seenKeys = new Set<string>();
 
-  const sourceIds: LayerId[] = ['city-centre-mscp', 'council-car-parks'];
+  const sourceIds: LayerId[] = ['council-car-parks', 'private-car-parks'];
   for (const layerId of sourceIds) {
     const rawFc = layerData[layerId];
     if (!rawFc) continue;

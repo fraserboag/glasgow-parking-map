@@ -100,7 +100,7 @@ describe('arcgisProvider', () => {
 
   it('normalizes messy ArcGIS attributes into clean domain models', () => {
     const mscp = normalizeFeature(
-      'city-centre-mscp',
+      'private-car-parks',
       {
         OBJECTID: 1,
         Name: '  Buchanan   Galleries  ',

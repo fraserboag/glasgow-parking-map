@@ -1,11 +1,9 @@
 export type LayerId =
   | 'council-car-parks'
-  | 'city-centre-mscp'
+  | 'private-car-parks'
   | 'parking-meters'
-  | 'on-street-bays'
   | 'park-and-ride'
   | 'lez-zone'
-  | 'ev-chargers'
   | 'city-centre-on-street-all';
 
 export type QuickFilterId = 'all' | 'multi-storey' | 'disabled' | 'ev' | 'council' | 'outside-lez';
@@ -71,7 +69,7 @@ export interface CarPark extends BaseParkingFeature {
   address: string | null;
   postcode: string | null;
   operator: string | null;
-  ownership: 'Council' | 'Private' | 'Unknown';
+  ownership: 'Council' | 'Private' | 'Public' | 'Unknown';
   controlType: string | null;
   nearbyLandmarks: string | null;
   totalCapacity: number | null;
@@ -116,24 +114,12 @@ export interface ParkAndRideSite extends BaseParkingFeature {
   status: string;
 }
 
-export interface EvCharger extends BaseParkingFeature {
-  kind: 'ev_charger';
-  postcode: string | null;
-  siteType: string | null;
-  chargers7kW: number;
-  chargers22kW: number;
-  chargers50kW: number;
-  inScope: boolean;
-  connectivity: string | null;
-}
-
 export type ParkingFeature =
   | CarPark
   | ParkingMeter
   | ParkingZone
   | ParkingBay
-  | ParkAndRideSite
-  | EvCharger;
+  | ParkAndRideSite;
 
 export interface GeocodeResult {
   id: string;

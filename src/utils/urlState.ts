@@ -59,13 +59,11 @@ export function readUrlState(): UrlMapState {
 
 const FEATURE_ID_PREFIX_TO_LAYER: Array<[prefix: string, layerId: LayerId]> = [
   ['council-', 'council-car-parks'],
-  ['mscp-', 'city-centre-mscp'],
+  ['private-', 'private-car-parks'],
   ['meter-', 'parking-meters'],
-  ['bay-', 'on-street-bays'],
   ['cc-space-', 'city-centre-on-street-all'],
   ['pnr-', 'park-and-ride'],
   ['lez-', 'lez-zone'],
-  ['ev-', 'ev-chargers'],
 ];
 
 /**
