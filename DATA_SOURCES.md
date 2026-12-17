@@ -29,7 +29,7 @@ Every operational layer in the legacy Web Map points to an `utility.arcgis.com/u
 
 ---
 
-## 2. Verified Live Public Endpoints (Used in Version 1)
+## 2. Verified Live Public Endpoints
 
 All endpoints below were verified to return **HTTP 200**, valid **GeoJSON** (`f=geojson`), and permissive **CORS** headers for direct browser fetching.
 
@@ -38,7 +38,6 @@ All endpoints below were verified to return **HTTP 200**, valid **GeoJSON** (`f=
 - **Geometry:** `Point`
 - **Feature Count:** 18 (single request)
 - **Default Visibility:** On
-- **V2 Live Availability Target:** Yes (official Glasgow City Council Pay & Display and Barrier Control car parks)
 - **Field Mapping:**
 
 | Raw ArcGIS Field | Friendly Label | Notes |
@@ -55,7 +54,6 @@ All endpoints below were verified to return **HTTP 200**, valid **GeoJSON** (`f=
 - **Geometry:** `Point`
 - **Feature Count:** 23 raw → **17 unique non-council sites** after merging the 6 overlapping council multi-storey car parks into `council-car-parks` (`maxRecordCount: 1000`, single request)
 - **Default Visibility:** On
-- **V2 Live Availability Target:** Yes (major private multi-storey car parks such as NCP, Q-Park, Buchanan Galleries, St Enoch, plus NHS)
 - **Field Mapping:**
 
 | Raw ArcGIS Field | Friendly Label | Notes |
@@ -129,24 +127,23 @@ All endpoints below were verified to return **HTTP 200**, valid **GeoJSON** (`f=
 ### 7. Blue Badge Bays (`disabled-bays`)
 - **URL:** `/api/parking-layer?id=disabled-bays` (Edge-cached proxy merging GlasgowGIS city-centre disabled bays + OpenStreetMap Overpass)
 - **Geometry:** `Point` (node coordinates & polygon centroids)
-- **Feature Count:** 508 bays across Greater Glasgow (88 official Glasgow City Council city-centre on-street bays + 420 deduplicated public/customer OpenStreetMap bays)
+- **Feature Count:** ~633 locations across Greater Glasgow (88 official Glasgow City Council city-centre on-street bays + ~420 individual OpenStreetMap bays + ~125 deduplicated OpenStreetMap car parks/lots with Blue Badge spaces)
 - **Default Visibility:** Off (toggleable from the map layers sidebar)
 - **Licence:** Glasgow City Council ([OGL v3](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/)) & OpenStreetMap contributors ([ODbL](https://opendatacommons.org/licenses/odbl/))
 - **Note:** Glasgow City Council's `Traffic_Operations_Edit_Layers` service (which includes city-wide disabled bays) is currently behind an expired `utility.arcgis.com` proxy (`500 CONT_0044`). This layer combines the 88 official council city-centre disabled bays with community-mapped bays across the wider city (deduplicating OSM points within 20 m of a council bay).
+
+### 8. EV Charging Stations (`ev-chargers`)
+- **URL:** `/api/parking-layer?id=ev-chargers` (Edge-cached proxy for Open Charge Map v3 POI API, keeping `OCM_API_KEY` server-side)
+- **Geometry:** `Point`
+- **Default Visibility:** Off (toggleable from the map layers sidebar; also highlights car parks with EV charging bays when enabled)
+- **Licence:** [Open Charge Map](https://openchargemap.org/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/))
 
 ---
 
 ## 3. Snapshot-First Loading, Persistent Caching & Background Revalidation
 
-- **Snapshot-First Instant Render:** All 6 layers include bundled static GeoJSON snapshots under `public/data/fallback/` (refreshable via `npm run update-snapshots`). Layers render immediately from their local snapshot without waiting on Glasgow City Council's ArcGIS servers.
+- **Snapshot-First Instant Render:** All 8 layers include bundled static GeoJSON snapshots under `public/data/fallback/` (refreshable via `npm run update-snapshots`). Layers render immediately from their local snapshot without waiting on upstream APIs.
 - **Infrequent Background Revalidation (7-Day TTL):** Because parking infrastructure changes infrequently, `src/services/arcgisProvider.ts` persists the last live check timestamp in `localStorage` with a 7-day TTL (and a 1-hour backoff if a live check fails). Subsequent visits within 7 days serve the snapshot or cached live delta with **zero** live API requests.
 - **Diff-Only Dynamic Updates:** When a background live check does run, the response is deterministically compared against the currently displayed GeoJSON (`hasFeatureCollectionChanged`). The map only updates dynamically if geometries or attributes actually differ; if identical, only a tiny timestamp marker is saved in `localStorage`.
 - **Pagination & Edge Proxy:** When querying live endpoints, `src/services/arcgisProvider.ts` (and the 24h edge-cached `/api/parking-layer` proxy in production) handles `exceededTransferLimit` pagination via `resultOffset`.
 - **Independent Loading:** Every layer is loaded independently so a slow or failing council server never blocks other layers.
-
----
-
-## 4. Version 2 Live Availability Data Source (Planned)
-
-- **API Portal:** `developer.glasgow.gov.uk` (Glasgow City Council DATEX II / Traffic & Parking Car Park Occupancy API)
-- **Integration Path:** Because the API requires a secret API key and returns DATEX II XML/JSON, V2 will introduce a lightweight backend proxy endpoint (`/api/live-parking`) that polls DATEX II, normalizes car park occupancy into `LiveAvailability[]`, and exposes CORS-safe JSON to `src/services/liveAvailabilityProvider.ts` (controlled by `VITE_ENABLE_LIVE_AVAILABILITY=true`).

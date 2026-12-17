@@ -152,7 +152,7 @@ export function SearchBar({
               </ul>
             )}
             <div className="border-t border-slate-100 bg-slate-50 px-3 py-1 text-[10px] text-slate-400">
-              Search powered by OpenStreetMap Nominatim
+              Search powered by OpenStreetMap
             </div>
           </div>
         )}

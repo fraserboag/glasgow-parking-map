@@ -1,12 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FeatureCollection } from 'geojson';
 import { LAYER_BY_ID, PARKING_LAYERS } from '../config/layers';
-import { clearLayerCache, fetchLayerGeoJson, normalizeMatchKey } from '../services/arcgisProvider';
-import {
-  liveAvailabilityProvider,
-  type LiveAvailabilityRecord,
-} from '../services/liveAvailabilityProvider';
-import type { LayerId, LayerLoadState, LiveAvailability } from '../types/parking';
+import { clearLayerCache, fetchLayerGeoJson } from '../services/arcgisProvider';
+import type { LayerId, LayerLoadState } from '../types/parking';
 import {
   reconcileCarParkLayers,
   reconcileCityCentreOnStreetLayer,
@@ -43,7 +39,6 @@ export function useParkingLayers(initialLayers?: LayerId[]) {
   );
   const [rawLayerData, setRawLayerData] = useState<DataMap>({});
   const [rawLoadStates, setRawLoadStates] = useState<LoadStateMap>(buildInitialLoadStates);
-  const [liveByMatchKey, setLiveByMatchKey] = useState<Map<string, LiveAvailability>>(new Map());
   const inFlightRef = useRef<Set<LayerId>>(new Set());
   const isMountedRef = useRef(true);
 
@@ -54,7 +49,7 @@ export function useParkingLayers(initialLayers?: LayerId[]) {
     };
   }, []);
 
-  const { layerData, loadStates } = useMemo(() => {
+  const layerData = useMemo<DataMap>(() => {
     const { councilFc, privateFc } = reconcileCarParkLayers(
       rawLayerData['council-car-parks'],
       rawLayerData['private-car-parks'],
@@ -63,13 +58,19 @@ export function useParkingLayers(initialLayers?: LayerId[]) {
       rawLayerData['city-centre-on-street-all'],
       rawLayerData['disabled-bays'],
     );
-    const nextData: DataMap = {
+    return {
       ...rawLayerData,
       ...(councilFc ? { 'council-car-parks': councilFc } : {}),
       ...(privateFc ? { 'private-car-parks': privateFc } : {}),
       ...(onStreetFc ? { 'city-centre-on-street-all': onStreetFc } : {}),
     };
-    const nextStates: LoadStateMap = {
+  }, [rawLayerData]);
+
+  const loadStates = useMemo<LoadStateMap>(() => {
+    const privateFc = layerData['private-car-parks'];
+    const onStreetFc = layerData['city-centre-on-street-all'];
+    if (!privateFc && !onStreetFc) return rawLoadStates;
+    return {
       ...rawLoadStates,
       ...(privateFc
         ? {
@@ -88,8 +89,7 @@ export function useParkingLayers(initialLayers?: LayerId[]) {
           }
         : {}),
     };
-    return { layerData: nextData, loadStates: nextStates };
-  }, [rawLayerData, rawLoadStates]);
+  }, [rawLoadStates, layerData]);
 
   const loadLayer = useCallback(async (layerId: LayerId, bypassCache = false) => {
     const config = LAYER_BY_ID[layerId];
@@ -169,36 +169,9 @@ export function useParkingLayers(initialLayers?: LayerId[]) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // V2 Live availability hook (no-op unless VITE_ENABLE_LIVE_AVAILABILITY=true)
-  useEffect(() => {
-    if (!liveAvailabilityProvider.isEnabled()) return;
-    const controller = new AbortController();
-
-    liveAvailabilityProvider
-      .fetchAll(controller.signal)
-      .then((records: LiveAvailabilityRecord[]) => {
-        const nextMap = new Map<string, LiveAvailability>();
-        for (const rec of records) {
-          if (rec.carParkId) nextMap.set(rec.carParkId, rec.availability);
-          const key = normalizeMatchKey(rec.carParkName);
-          if (key) nextMap.set(key, rec.availability);
-        }
-        setLiveByMatchKey(nextMap);
-      })
-      .catch(() => {
-        // Live availability failure is non-fatal; V1 static map continues normally
-      });
-
-    return () => controller.abort();
-  }, []);
-
-  const ensureLayerVisible = useCallback(
+  const loadLayerWithDependencies = useCallback(
     (layerId: LayerId) => {
-      setVisibility((prev) => {
-        if (prev[layerId]) return prev;
-        return { ...prev, [layerId]: true };
-      });
-      if (!layerData[layerId] && loadStates[layerId].status !== 'loading') {
+      if (!rawLayerData[layerId] && rawLoadStates[layerId].status !== 'loading') {
         void loadLayer(layerId);
       }
       if (
@@ -219,38 +192,29 @@ export function useParkingLayers(initialLayers?: LayerId[]) {
         }
       }
     },
-    [layerData, loadLayer, loadStates, rawLayerData, rawLoadStates],
+    [loadLayer, rawLayerData, rawLoadStates],
+  );
+
+  const ensureLayerVisible = useCallback(
+    (layerId: LayerId) => {
+      setVisibility((prev) => {
+        if (prev[layerId]) return prev;
+        return { ...prev, [layerId]: true };
+      });
+      loadLayerWithDependencies(layerId);
+    },
+    [loadLayerWithDependencies],
   );
 
   const toggleLayer = useCallback(
     (layerId: LayerId) => {
-      setVisibility((prev) => {
-        const nextVisible = !prev[layerId];
-        if (nextVisible && !layerData[layerId] && loadStates[layerId].status !== 'loading') {
-          void loadLayer(layerId);
-        }
-        if (
-          nextVisible &&
-          layerId === 'city-centre-on-street-all' &&
-          !rawLayerData['disabled-bays'] &&
-          rawLoadStates['disabled-bays'].status !== 'loading'
-        ) {
-          void loadLayer('disabled-bays');
-        }
-        if (nextVisible && (layerId === 'ev-chargers' || layerId === 'disabled-bays')) {
-          for (const carParkLayerId of ['council-car-parks', 'private-car-parks'] as const) {
-            if (
-              !rawLayerData[carParkLayerId] &&
-              rawLoadStates[carParkLayerId].status !== 'loading'
-            ) {
-              void loadLayer(carParkLayerId);
-            }
-          }
-        }
-        return { ...prev, [layerId]: nextVisible };
-      });
+      const nextVisible = !visibility[layerId];
+      setVisibility((prev) => ({ ...prev, [layerId]: nextVisible }));
+      if (nextVisible) {
+        loadLayerWithDependencies(layerId);
+      }
     },
-    [layerData, loadLayer, loadStates, rawLayerData, rawLoadStates],
+    [loadLayerWithDependencies, visibility],
   );
 
   const retryLayer = useCallback(
@@ -261,24 +225,12 @@ export function useParkingLayers(initialLayers?: LayerId[]) {
     [loadLayer],
   );
 
-  const refreshVisibleLayers = useCallback(() => {
-    clearLayerCache();
-    PARKING_LAYERS.forEach((layer) => {
-      if (visibility[layer.id]) {
-        void loadLayer(layer.id, true);
-      }
-    });
-  }, [loadLayer, visibility]);
-
   return {
     visibility,
     layerData,
     loadStates,
-    liveByMatchKey,
-    isLiveEnabled: liveAvailabilityProvider.isEnabled(),
     toggleLayer,
     ensureLayerVisible,
     retryLayer,
-    refreshVisibleLayers,
   };
 }

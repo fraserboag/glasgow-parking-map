@@ -489,6 +489,60 @@ export function extractFeatureCoordinates(geometry: Geometry | null | undefined)
   return null;
 }
 
+function normalizeDisabledBay(
+  layerId: 'city-centre-on-street-all' | 'disabled-bays',
+  idPrefix: string,
+  raw: Record<string, unknown>,
+  coordinates: [number, number] | null,
+  isCouncil: boolean,
+  defaultArea: string,
+): ParkingBay {
+  const sourceId = cleanString(raw.sourceId) ?? cleanString(raw.osmId) ?? 'unknown';
+  const street = cleanString(raw.street);
+  const customName = cleanString(raw.name);
+  const name =
+    customName ??
+    (isCouncil
+      ? 'Blue Badge On-Street Space'
+      : street
+        ? `Blue Badge Bay (${street})`
+        : 'Blue Badge Bay');
+  const rawParkingType = cleanString(raw.parkingType);
+  const bayType = isCouncil
+    ? 'Blue Badge On-Street Space'
+    : rawParkingType
+      ? `${rawParkingType
+          .replace(/_/g, ' ')
+          .replace(/\b\w/g, (c) => c.toUpperCase())} Blue Badge Bay`
+      : 'Blue Badge Bay';
+  const rawAccess = cleanString(raw.access);
+  const access = rawAccess ? rawAccess.charAt(0).toUpperCase() + rawAccess.slice(1) : null;
+  const rawSurface = cleanString(raw.surface);
+  const surface = rawSurface
+    ? rawSurface.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+    : null;
+
+  return {
+    kind: 'parking_bay',
+    id: `${idPrefix}${sourceId.replace(/\//g, '-')}`,
+    layerId,
+    name,
+    coordinates,
+    street,
+    bayType,
+    spaces: cleanNumber(raw.capacity),
+    area: cleanString(raw.area) ?? defaultArea,
+    isDisabled: true,
+    access,
+    surface,
+    fee: cleanString(raw.fee),
+    maxStay: cleanString(raw.maxstay),
+    operator: cleanString(raw.operator),
+    infoUrl: cleanString(raw.osmUrl),
+    isCommunityMapped: !isCouncil,
+  };
+}
+
 /**
  * Normalizes a raw ArcGIS GeoJSON feature into a strongly typed domain model.
  */
@@ -586,43 +640,14 @@ export function normalizeFeature(
 
     case 'city-centre-on-street-all': {
       if (cleanString(raw.source)?.toLowerCase() === 'osm') {
-        const sourceId = cleanString(raw.sourceId) ?? cleanString(raw.osmId) ?? 'unknown';
-        const street = cleanString(raw.street);
-        const customName = cleanString(raw.name);
-        const name = customName ?? (street ? `Blue Badge Bay (${street})` : 'Blue Badge Bay');
-        const rawParkingType = cleanString(raw.parkingType);
-        const bayType = rawParkingType
-          ? `${rawParkingType
-              .replace(/_/g, ' ')
-              .replace(/\b\w/g, (c) => c.toUpperCase())} Blue Badge Bay`
-          : 'Blue Badge Bay';
-        const rawAccess = cleanString(raw.access);
-        const access = rawAccess ? rawAccess.charAt(0).toUpperCase() + rawAccess.slice(1) : null;
-        const rawSurface = cleanString(raw.surface);
-        const surface = rawSurface
-          ? rawSurface.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
-          : null;
-
-        const bay: ParkingBay = {
-          kind: 'parking_bay',
-          id: `cc-space-osm-${sourceId.replace(/\//g, '-')}`,
+        return normalizeDisabledBay(
           layerId,
-          name,
+          'cc-space-osm-',
+          raw,
           coordinates,
-          street,
-          bayType,
-          spaces: cleanNumber(raw.capacity) ?? 1,
-          area: 'Glasgow City Centre',
-          isDisabled: true,
-          access,
-          surface,
-          fee: cleanString(raw.fee),
-          maxStay: cleanString(raw.maxstay),
-          operator: cleanString(raw.operator),
-          infoUrl: cleanString(raw.osmUrl),
-          isCommunityMapped: true,
-        };
-        return bay;
+          false,
+          'Glasgow City Centre',
+        );
       }
 
       const rawType = cleanString(raw.type) ?? 'regular';
@@ -649,53 +674,14 @@ export function normalizeFeature(
 
     case 'disabled-bays': {
       const isCouncil = cleanString(raw.source)?.toLowerCase() === 'council';
-      const sourceId = cleanString(raw.sourceId) ?? cleanString(raw.osmId) ?? 'unknown';
-      const street = cleanString(raw.street);
-      const customName = cleanString(raw.name);
-      const name =
-        customName ??
-        (isCouncil
-          ? 'Blue Badge On-Street Space'
-          : street
-            ? `Blue Badge Bay (${street})`
-            : 'Blue Badge Bay');
-      const rawParkingType = cleanString(raw.parkingType);
-      const bayType = isCouncil
-        ? 'Blue Badge On-Street Space'
-        : rawParkingType
-          ? `${rawParkingType
-              .replace(/_/g, ' ')
-              .replace(/\b\w/g, (c) => c.toUpperCase())} Blue Badge Bay`
-          : 'Blue Badge Bay';
-      const rawAccess = cleanString(raw.access);
-      const access = rawAccess
-        ? rawAccess.charAt(0).toUpperCase() + rawAccess.slice(1)
-        : null;
-      const rawSurface = cleanString(raw.surface);
-      const surface = rawSurface
-        ? rawSurface.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
-        : null;
-
-      const bay: ParkingBay = {
-        kind: 'parking_bay',
-        id: `disabled-bay-${sourceId.replace(/\//g, '-')}`,
+      return normalizeDisabledBay(
         layerId,
-        name,
+        'disabled-bay-',
+        raw,
         coordinates,
-        street,
-        bayType,
-        spaces: cleanNumber(raw.capacity) ?? 1,
-        area: cleanString(raw.area) ?? (isCouncil ? 'Glasgow City Centre' : 'Greater Glasgow'),
-        isDisabled: true,
-        access,
-        surface,
-        fee: cleanString(raw.fee),
-        maxStay: cleanString(raw.maxstay),
-        operator: cleanString(raw.operator),
-        infoUrl: cleanString(raw.osmUrl),
-        isCommunityMapped: !isCouncil,
-      };
-      return bay;
+        isCouncil,
+        isCouncil ? 'Glasgow City Centre' : 'Greater Glasgow',
+      );
     }
 
     case 'park-and-ride': {

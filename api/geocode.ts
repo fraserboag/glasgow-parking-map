@@ -47,6 +47,7 @@ async function searchPhoton(query: string): Promise<GeocodeResult[]> {
       Accept: 'application/json',
       'User-Agent': 'GlasgowParkingMap/1.0 (+https://glasgow-parking-map.vercel.app)',
     },
+    signal: AbortSignal.timeout(5_000),
   });
 
   if (!res.ok) throw new Error(`Photon HTTP ${res.status}`);
@@ -104,6 +105,7 @@ async function searchNominatim(query: string): Promise<GeocodeResult[]> {
       Accept: 'application/json',
       'User-Agent': 'GlasgowParkingMap/1.0 (+https://glasgow-parking-map.vercel.app)',
     },
+    signal: AbortSignal.timeout(6_000),
   });
 
   if (!res.ok) throw new Error(`Nominatim HTTP ${res.status}`);

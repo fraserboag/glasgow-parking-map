@@ -33,7 +33,6 @@ export interface LayerConfig {
   sourceLabel: string;
   /** Licence string shown in feature attribution (defaults to 'OGL v3') */
   licenseLabel?: string;
-  v2LiveEnabled?: boolean;
 }
 
 export type LayerStatus = 'idle' | 'loading' | 'loaded' | 'error';
@@ -45,20 +44,6 @@ export interface LayerLoadState {
   lastFetched?: string;
   /** True when the layer was served from its bundled static fallback snapshot */
   isFallback?: boolean;
-}
-
-/**
- * Version 2 live car park availability model.
- * Populated by `src/services/liveAvailabilityProvider.ts` when
- * `VITE_ENABLE_LIVE_AVAILABILITY=true` and the DATEX II proxy is active.
- */
-export interface LiveAvailability {
-  spacesAvailable: number | null;
-  totalCapacity: number | null;
-  occupancyPercent?: number | null;
-  status: 'available' | 'nearly_full' | 'full' | 'closed' | 'unknown';
-  lastUpdated: string; // ISO timestamp
-  source: string;
 }
 
 export interface BaseParkingFeature {
@@ -80,10 +65,8 @@ export interface CarPark extends BaseParkingFeature {
   disabledSpaces: number | null;
   evSpaces: number | null;
   infoUrl: string | null;
-  /** Normalized name key used to match V2 DATEX II occupancy feeds */
+  /** Normalized name key used for car park deduplication and lookup */
   normalizedMatchKey: string;
-  /** Optional V2 live availability data (undefined in V1 static mode) */
-  liveStatus?: LiveAvailability;
 }
 
 export interface ParkingMeter extends BaseParkingFeature {

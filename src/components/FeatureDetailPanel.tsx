@@ -3,7 +3,6 @@ import {
   Building2,
   Car,
   Check,
-  Clock,
   ExternalLink,
   Link2,
   MapPin,
@@ -15,11 +14,7 @@ import {
 } from 'lucide-react';
 import { WheelchairIcon } from './WheelchairIcon';
 import { LAYER_BY_ID } from '../config/layers';
-import {
-  formatRelativeTimestamp,
-  getAvailabilityBadgeMeta,
-} from '../services/liveAvailabilityProvider';
-import type { CarPark, EvPowerTier, ParkingFeature } from '../types/parking';
+import type { EvPowerTier, ParkingFeature } from '../types/parking';
 
 const POWER_TIER_LABELS: Record<EvPowerTier, string> = {
   'ultra-rapid': 'Ultra-Rapid',
@@ -58,52 +53,6 @@ function DetailRow({ label, value }: { label: string; value: string | number | n
     <div className="flex items-start justify-between gap-3 py-1.5 text-xs">
       <span className="shrink-0 text-slate-500">{label}</span>
       <span className="text-right font-medium text-slate-900">{value}</span>
-    </div>
-  );
-}
-
-function LiveAvailabilityCard({ carPark }: { carPark: CarPark }) {
-  const { liveStatus } = carPark;
-  if (!liveStatus) return null;
-
-  const badge = getAvailabilityBadgeMeta(liveStatus);
-  const occupancy =
-    liveStatus.occupancyPercent ??
-    (liveStatus.totalCapacity && liveStatus.spacesAvailable !== null
-      ? Math.round(
-          ((liveStatus.totalCapacity - liveStatus.spacesAvailable) / liveStatus.totalCapacity) *
-            100,
-        )
-      : null);
-
-  return (
-    <div className={`mb-3 rounded-xl border p-3 ${badge.bgClass}`}>
-      <div className="flex items-center justify-between gap-2">
-        <span className={`inline-flex items-center gap-1.5 text-xs font-bold ${badge.textClass}`}>
-          <span className={`h-2 w-2 rounded-full ${badge.dotClass}`} />
-          {badge.label}
-        </span>
-        <span className="inline-flex items-center gap-1 text-[10px] text-slate-500">
-          <Clock className="h-3 w-3" />
-          Updated {formatRelativeTimestamp(liveStatus.lastUpdated)}
-        </span>
-      </div>
-      {occupancy !== null && (
-        <div className="mt-2">
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/80">
-            <div
-              className={`h-full rounded-full ${badge.dotClass}`}
-              style={{ width: `${Math.min(100, Math.max(0, occupancy))}%` }}
-            />
-          </div>
-          <div className="mt-1 flex justify-between text-[10px] text-slate-600">
-            <span>{occupancy}% occupied</span>
-            {liveStatus.totalCapacity !== null && (
-              <span>Capacity: {liveStatus.totalCapacity.toLocaleString()}</span>
-            )}
-          </div>
-        </div>
-      )}
     </div>
   );
 }
@@ -198,8 +147,6 @@ export function FeatureDetailPanel({
         <div className="mt-3">
           {feature.kind === 'car_park' && (
             <>
-              <LiveAvailabilityCard carPark={feature} />
-
               {(feature.totalCapacity !== null ||
                 feature.disabledSpaces !== null ||
                 feature.evSpaces !== null) && (

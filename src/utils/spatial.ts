@@ -123,20 +123,6 @@ export function hasDisabledSpaces(props?: Record<string, unknown> | null): boole
 }
 
 /**
- * Counts how many features in a car park FeatureCollection have EV charging bays.
- */
-export function countEvCarParks(fc?: FeatureCollection): number {
-  return countCarParksWithFacilities(fc, { ev: true });
-}
-
-/**
- * Counts how many features in a car park FeatureCollection have Blue Badge bays.
- */
-export function countDisabledCarParks(fc?: FeatureCollection): number {
-  return countCarParksWithFacilities(fc, { disabled: true });
-}
-
-/**
  * Counts how many features in a car park FeatureCollection match at least one requested facility.
  */
 export function countCarParksWithFacilities(

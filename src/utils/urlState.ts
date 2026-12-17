@@ -6,12 +6,12 @@ export interface UrlMapState {
   lng?: number;
   zoom?: number;
   layers?: LayerId[];
+  landmarks?: boolean;
   selectedId?: string;
 }
 
-export function readUrlState(): UrlMapState {
-  if (typeof window === 'undefined') return {};
-  const params = new URLSearchParams(window.location.search);
+export function parseUrlState(search: string): UrlMapState {
+  const params = new URLSearchParams(search);
   const state: UrlMapState = {};
 
   const lat = Number(params.get('lat'));
@@ -42,12 +42,24 @@ export function readUrlState(): UrlMapState {
     state.layers = parsed;
   }
 
+  const landmarksParam = params.get('landmarks')?.trim().toLowerCase();
+  if (landmarksParam === '0' || landmarksParam === 'false') {
+    state.landmarks = false;
+  } else if (landmarksParam === '1' || landmarksParam === 'true') {
+    state.landmarks = true;
+  }
+
   const selected = params.get('selected')?.trim();
   if (selected) {
     state.selectedId = selected;
   }
 
   return state;
+}
+
+export function readUrlState(): UrlMapState {
+  if (typeof window === 'undefined') return {};
+  return parseUrlState(window.location.search);
 }
 
 const FEATURE_ID_PREFIX_TO_LAYER: Array<[prefix: string, layerId: LayerId]> = [
@@ -85,6 +97,9 @@ export function buildUrlQuery(state: UrlMapState): string {
   }
   if (state.layers) {
     params.set('layers', state.layers.join(','));
+  }
+  if (state.landmarks === false) {
+    params.set('landmarks', '0');
   }
   if (state.selectedId) {
     params.set('selected', state.selectedId);

@@ -1,7 +1,7 @@
 import type { LayerConfig } from '../types/parking';
 
 export const GLASGOW_CENTER: [number, number] = [-4.2518, 55.8642];
-export const GLASGOW_DEFAULT_ZOOM = 13;
+export const GLASGOW_DEFAULT_ZOOM = 13.5;
 /**
  * Maximum pannable map bounds [[west, south], [east, north]] covering Greater Glasgow
  * with a ~20–25 km buffer around the city centre so users in outer suburbs can still
@@ -27,7 +27,6 @@ export const PARKING_LAYERS: LayerConfig[] = [
     defaultVisible: true,
     maxRecordCount: 1000,
     sourceLabel: 'Glasgow City Council Open Data',
-    v2LiveEnabled: true,
   },
   {
     id: 'private-car-parks',
@@ -43,7 +42,6 @@ export const PARKING_LAYERS: LayerConfig[] = [
     defaultVisible: true,
     maxRecordCount: 1000,
     sourceLabel: 'GlasgowGIS',
-    v2LiveEnabled: true,
   },
   {
     id: 'parking-meters',
@@ -103,7 +101,7 @@ export const PARKING_LAYERS: LayerConfig[] = [
     geometryType: 'polygon',
     color: '#dc2626', // Red 600
     strokeColor: '#b91c1c',
-    defaultVisible: true,
+    defaultVisible: false,
     maxRecordCount: 1000,
     sourceLabel: 'Glasgow City Council Open Data',
   },

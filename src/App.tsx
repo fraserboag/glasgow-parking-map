@@ -38,7 +38,6 @@ export function App() {
     visibility,
     layerData,
     loadStates,
-    liveByMatchKey,
     toggleLayer,
     ensureLayerVisible,
     retryLayer,
@@ -48,7 +47,7 @@ export function App() {
     typeof window !== 'undefined' ? window.innerWidth >= 768 : true,
   );
   const [isGuideOpen, setIsGuideOpen] = useState(false);
-  const [showLandmarks, setShowLandmarks] = useState(true);
+  const [showLandmarks, setShowLandmarks] = useState(initialUrlState.landmarks ?? true);
   const [selectedFeature, setSelectedFeature] = useState<ParkingFeature | null>(null);
 
   const [viewport, setViewport] = useState({
@@ -76,11 +75,11 @@ export function App() {
   const [locateError, setLocateError] = useState<string | null>(null);
   const restoredSelectedRef = useRef(false);
 
-  // Build deduplicated car park list (used by Nearest Car Parks card)
-  const carParkItems = useMemo(
-    () => getCarParkList(layerData, referencePoint?.coords ?? null),
-    [layerData, referencePoint],
-  );
+  // Build deduplicated car park list only when the Nearest Car Parks card is visible
+  const carParkItems = useMemo(() => {
+    if (!showNearestCard || !referencePoint) return [];
+    return getCarParkList(layerData, referencePoint.coords);
+  }, [layerData, referencePoint, showNearestCard]);
 
   // Count EV-equipped and/or Blue Badge car parks in each car park layer (for sidebar indicator)
   const filteredCarParkCounts = useMemo(() => {
@@ -110,22 +109,12 @@ export function App() {
     const matched = findFeatureById(layerData, initialUrlState.selectedId);
     if (matched) {
       restoredSelectedRef.current = true;
-      const featureWithLive =
-        matched.kind === 'car_park'
-          ? (() => {
-              const liveStatus =
-                liveByMatchKey.get(matched.id) ??
-                liveByMatchKey.get(matched.normalizedMatchKey);
-              return liveStatus ? { ...matched, liveStatus } : matched;
-            })()
-          : matched;
-
-      setSelectedFeature(featureWithLive);
-      if (featureWithLive.coordinates) {
+      setSelectedFeature(matched);
+      if (matched.coordinates) {
         setFlyToTarget({
-          lng: featureWithLive.coordinates[0],
-          lat: featureWithLive.coordinates[1],
-          zoom: featureWithLive.kind === 'parking_zone' ? 13.5 : 16,
+          lng: matched.coordinates[0],
+          lat: matched.coordinates[1],
+          zoom: matched.kind === 'parking_zone' ? 13.5 : 16,
         });
       }
       return;
@@ -139,7 +128,7 @@ export function App() {
     ) {
       restoredSelectedRef.current = true;
     }
-  }, [initialUrlState.selectedId, layerData, liveByMatchKey, loadStates]);
+  }, [initialUrlState.selectedId, layerData, loadStates]);
 
   // Deselect the active feature if its layer is deselected and it is no longer visible on the map
   useEffect(() => {
@@ -177,6 +166,7 @@ export function App() {
       !hasInitialUrlParams &&
       isDefaultViewport &&
       isDefaultLayers &&
+      showLandmarks &&
       !effectiveSelectedId
     ) {
       return;
@@ -187,12 +177,14 @@ export function App() {
       lng: viewport.lng,
       zoom: viewport.zoom,
       layers: activeLayers,
+      landmarks: showLandmarks,
       selectedId: effectiveSelectedId,
     });
   }, [
     hasInitialUrlParams,
     initialUrlState.selectedId,
     selectedFeature?.id,
+    showLandmarks,
     viewport,
     visibility,
   ]);
@@ -261,9 +253,7 @@ export function App() {
     (carPark: CarPark) => {
       restoredSelectedRef.current = true;
       ensureLayerVisible(carPark.layerId);
-      const liveStatus =
-        liveByMatchKey.get(carPark.id) ?? liveByMatchKey.get(carPark.normalizedMatchKey);
-      setSelectedFeature(liveStatus ? { ...carPark, liveStatus } : carPark);
+      setSelectedFeature(carPark);
       if (carPark.coordinates) {
         setFlyToTarget({
           lng: carPark.coordinates[0],
@@ -272,7 +262,7 @@ export function App() {
         });
       }
     },
-    [ensureLayerVisible, liveByMatchKey],
+    [ensureLayerVisible],
   );
 
   const getFeatureShareUrl = useCallback(
@@ -286,10 +276,11 @@ export function App() {
         lng: feature.coordinates ? feature.coordinates[0] : viewport.lng,
         zoom: feature.coordinates ? (feature.kind === 'parking_zone' ? 13.5 : 16) : viewport.zoom,
         layers: shareLayers,
+        landmarks: showLandmarks,
         selectedId: feature.id,
       });
     },
-    [viewport.lat, viewport.lng, viewport.zoom, visibility],
+    [showLandmarks, viewport.lat, viewport.lng, viewport.zoom, visibility],
   );
 
   const handleSelectPopularCarPark = useCallback(
@@ -392,7 +383,6 @@ export function App() {
           visibility={visibility}
           showLandmarks={showLandmarks}
           layerData={layerData}
-          liveByMatchKey={liveByMatchKey}
           selectedFeature={selectedFeature}
           onSelectFeature={handleSelectFeature}
           onViewportChange={setViewport}

@@ -303,7 +303,7 @@ describe('arcgisProvider', () => {
     expect(hasFeatureCollectionChanged(a, modified)).toBe(true);
   });
 
-  it('normalizes car park names consistently for V2 live matching', () => {
+  it('normalizes car park names consistently for deduplication and matching', () => {
     expect(normalizeMatchKey('Cadogan Square Multi-Storey Car Park')).toBe('cadogan square');
     expect(normalizeMatchKey('  CADOGAN SQUARE  ')).toBe('cadogan square');
     expect(normalizeMatchKey('Cambridge Street Car Park')).toBe('cambridge street');

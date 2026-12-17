@@ -4,8 +4,6 @@ import { POPULAR_CAR_PARKS } from '../../components/ParkingGuideModal';
 import type { CarPark, LayerId, ParkingMeter } from '../../types/parking';
 import {
   countCarParksWithFacilities,
-  countDisabledCarParks,
-  countEvCarParks,
   findCarParkByMatch,
   formatDistance,
   getCarParkList,
@@ -441,13 +439,13 @@ describe('spatial utilities', () => {
     };
 
     const { councilFc, privateFc } = reconcileCarParkLayers(rawCouncil, rawMscp);
-    expect(countEvCarParks(councilFc)).toBe(1);
-    expect(countEvCarParks(privateFc)).toBe(1);
-    expect(countEvCarParks(undefined)).toBe(0);
+    expect(countCarParksWithFacilities(councilFc, { ev: true })).toBe(1);
+    expect(countCarParksWithFacilities(privateFc, { ev: true })).toBe(1);
+    expect(countCarParksWithFacilities(undefined, { ev: true })).toBe(0);
 
-    expect(countDisabledCarParks(councilFc)).toBe(1);
-    expect(countDisabledCarParks(privateFc)).toBe(2);
-    expect(countDisabledCarParks(undefined)).toBe(0);
+    expect(countCarParksWithFacilities(councilFc, { disabled: true })).toBe(1);
+    expect(countCarParksWithFacilities(privateFc, { disabled: true })).toBe(2);
+    expect(countCarParksWithFacilities(undefined, { disabled: true })).toBe(0);
 
     // Combined EV or Blue Badge count does not double-count sites that have both
     expect(countCarParksWithFacilities(councilFc, { ev: true, disabled: true })).toBe(1);

@@ -97,7 +97,7 @@ const FAQ_ITEMS = [
   {
     question: 'Where does the Glasgow Parking Map data come from?',
     answer:
-      'All parking layers are sourced from official Glasgow City Council Open Data and GlasgowGIS public datasets under the Open Government Licence v3.0.',
+      'Car parks, parking meters, Park & Ride sites, city centre on-street spaces, and the LEZ boundary are sourced from Glasgow City Council Open Data and GlasgowGIS (Open Government Licence v3.0). Public EV charging stations come from Open Charge Map (CC BY 4.0), and community-mapped Blue Badge bays across Greater Glasgow come from OpenStreetMap (ODbL).',
   },
 ];
 
