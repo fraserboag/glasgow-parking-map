@@ -1,0 +1,206 @@
+import type { Feature, FeatureCollection, Geometry, Position } from 'geojson';
+import type { CarPark, LayerId, QuickFilterId } from '../types/parking';
+import { extractFeatureCoordinates, normalizeFeature } from '../services/arcgisProvider';
+
+const EARTH_RADIUS_M = 6_371_000;
+
+/**
+ * Computes straight-line distance in meters between two [lng, lat] points.
+ */
+export function haversineMeters(a: [number, number], b: [number, number]): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(b[1] - a[1]);
+  const dLng = toRad(b[0] - a[0]);
+  const lat1 = toRad(a[1]);
+  const lat2 = toRad(b[1]);
+
+  const sinLat = Math.sin(dLat / 2);
+  const sinLng = Math.sin(dLng / 2);
+  const h = sinLat * sinLat + Math.cos(lat1) * Math.cos(lat2) * sinLng * sinLng;
+  return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+export function formatDistance(meters: number): string {
+  if (meters < 1000) {
+    return `${Math.round(meters / 10) * 10} m`;
+  }
+  return `${(meters / 1000).toFixed(1)} km`;
+}
+
+function pointInRing(point: [number, number], ring: Position[]): boolean {
+  const [x, y] = point;
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const xi = ring[i][0];
+    const yi = ring[i][1];
+    const xj = ring[j][0];
+    const yj = ring[j][1];
+
+    const intersect = yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function pointInPolygonCoords(point: [number, number], rings: Position[][]): boolean {
+  if (rings.length === 0 || !pointInRing(point, rings[0])) return false;
+  // Exclude holes
+  for (let i = 1; i < rings.length; i++) {
+    if (pointInRing(point, rings[i])) return false;
+  }
+  return true;
+}
+
+/**
+ * Checks whether a [lng, lat] coordinate lies inside any Polygon/MultiPolygon
+ * of a GeoJSON FeatureCollection (used for the "Outside LEZ" filter).
+ */
+export function isPointInsidePolygons(
+  point: [number, number],
+  fc?: FeatureCollection,
+): boolean {
+  if (!fc) return false;
+  for (const feat of fc.features) {
+    const geom = feat.geometry;
+    if (!geom) continue;
+    if (geom.type === 'Polygon' && pointInPolygonCoords(point, geom.coordinates)) {
+      return true;
+    }
+    if (geom.type === 'MultiPolygon') {
+      for (const poly of geom.coordinates) {
+        if (pointInPolygonCoords(point, poly)) return true;
+      }
+    }
+  }
+  return false;
+}
+
+function toNumber(v: unknown): number {
+  if (typeof v === 'number' && Number.isFinite(v)) return v;
+  if (typeof v === 'string') {
+    const n = Number(v.trim());
+    return Number.isFinite(n) ? n : 0;
+  }
+  return 0;
+}
+
+/**
+ * Filters a layer's GeoJSON according to the active Quick Filter pill.
+ */
+export function filterLayerGeoJson(
+  layerId: LayerId,
+  fc: FeatureCollection,
+  filter: QuickFilterId,
+  lezFc?: FeatureCollection,
+): FeatureCollection {
+  if (filter === 'all') return fc;
+
+  const matches = (feat: Feature<Geometry>): boolean => {
+    const props = (feat.properties ?? {}) as Record<string, unknown>;
+
+    if (filter === 'disabled') {
+      if (layerId === 'city-centre-mscp') return toNumber(props.Disabled) > 0;
+      if (layerId === 'on-street-bays') {
+        return String(props.Type ?? '').toLowerCase().includes('disabled');
+      }
+      if (layerId === 'city-centre-on-street-all') {
+        return String(props.disabled ?? '0') === '1';
+      }
+      if (layerId === 'council-car-parks') return true; // All GCC car parks accommodate Blue Badge holders
+      if (layerId === 'lez-zone') return true;
+      return false;
+    }
+
+    if (filter === 'ev') {
+      if (layerId === 'city-centre-mscp') return toNumber(props.EV_spaces) > 0;
+      if (layerId === 'ev-chargers') return true;
+      if (layerId === 'lez-zone') return true;
+      return false;
+    }
+
+    if (filter === 'council') {
+      if (layerId === 'council-car-parks') return true;
+      if (layerId === 'city-centre-mscp') {
+        const own = String(props.Ownership ?? '').toLowerCase();
+        return own === 'council' || own === 'public';
+      }
+      if (layerId === 'lez-zone' || layerId === 'parking-meters' || layerId === 'on-street-bays') {
+        return true;
+      }
+      return false;
+    }
+
+    if (filter === 'outside-lez') {
+      if (layerId === 'lez-zone') return true;
+      const coords = extractFeatureCoordinates(feat.geometry);
+      if (!coords) return true;
+      return !isPointInsidePolygons(coords, lezFc);
+    }
+
+    return true;
+  };
+
+  return {
+    type: 'FeatureCollection',
+    features: fc.features.filter(matches),
+  };
+}
+
+export interface NearestCarParkItem {
+  carPark: CarPark;
+  distanceMeters: number;
+  insideLez: boolean;
+}
+
+/**
+ * Extracts and deduplicates all loaded Car Parks (Council + Multi-Storey),
+ * optionally filtered by the active quick filter and sorted by distance from a reference point.
+ */
+export function getCarParkList(
+  layerData: Partial<Record<LayerId, FeatureCollection>>,
+  filter: QuickFilterId,
+  referencePoint: [number, number] | null,
+): NearestCarParkItem[] {
+  const lezFc = layerData['lez-zone'];
+  const items: NearestCarParkItem[] = [];
+  const seenKeys = new Set<string>();
+
+  const sourceIds: LayerId[] = ['city-centre-mscp', 'council-car-parks'];
+  for (const layerId of sourceIds) {
+    const rawFc = layerData[layerId];
+    if (!rawFc) continue;
+    const filtered = filterLayerGeoJson(layerId, rawFc, filter, lezFc);
+
+    for (const feat of filtered.features) {
+      const coords = extractFeatureCoordinates(feat.geometry);
+      const normalized = normalizeFeature(
+        layerId,
+        (feat.properties ?? {}) as Record<string, unknown>,
+        coords,
+      );
+      if (normalized.kind !== 'car_park') continue;
+
+      // Deduplicate car parks that appear in both MSCP and Council datasets (prefer MSCP which has capacity counts)
+      if (seenKeys.has(normalized.normalizedMatchKey)) continue;
+      seenKeys.add(normalized.normalizedMatchKey);
+
+      const insideLez = coords ? isPointInsidePolygons(coords, lezFc) : false;
+      const distanceMeters =
+        coords && referencePoint ? haversineMeters(referencePoint, coords) : Number.POSITIVE_INFINITY;
+
+      items.push({
+        carPark: normalized,
+        distanceMeters,
+        insideLez,
+      });
+    }
+  }
+
+  if (referencePoint) {
+    items.sort((a, b) => a.distanceMeters - b.distanceMeters);
+  } else {
+    items.sort((a, b) => a.carPark.name.localeCompare(b.carPark.name));
+  }
+
+  return items;
+}

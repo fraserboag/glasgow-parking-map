@@ -1,0 +1,90 @@
+import { Accessibility, Car, MapPin, X, Zap } from 'lucide-react';
+import type { CarPark } from '../types/parking';
+import { formatDistance, type NearestCarParkItem } from '../utils/spatial';
+
+interface NearestCarParksCardProps {
+  referenceLabel: string;
+  items: NearestCarParkItem[];
+  onSelectCarPark: (carPark: CarPark) => void;
+  onClose: () => void;
+}
+
+export function NearestCarParksCard({
+  referenceLabel,
+  items,
+  onSelectCarPark,
+  onClose,
+}: NearestCarParksCardProps) {
+  const topItems = items.slice(0, 5);
+  if (topItems.length === 0) return null;
+
+  return (
+    <section
+      aria-label="Nearest car parks"
+      className="fixed bottom-3 left-3 right-3 z-20 max-h-60 overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-xl backdrop-blur sm:bottom-10 sm:left-4 sm:right-auto sm:w-84"
+    >
+      <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/90 px-3.5 py-2">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <MapPin className="h-3.5 w-3.5 shrink-0 text-blue-700" />
+          <h2 className="truncate text-xs font-bold text-slate-900">
+            Nearest to {referenceLabel}
+          </h2>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close nearest car parks"
+          className="rounded-md p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      <ul className="max-h-48 divide-y divide-slate-100 overflow-y-auto">
+        {topItems.map(({ carPark, distanceMeters, insideLez }) => (
+          <li key={carPark.id}>
+            <button
+              type="button"
+              onClick={() => onSelectCarPark(carPark)}
+              className="flex w-full items-center justify-between gap-2 px-3.5 py-2 text-left transition hover:bg-blue-50/70"
+            >
+              <div className="min-w-0">
+                <div className="truncate text-xs font-semibold text-slate-900">
+                  {carPark.name}
+                </div>
+                <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[10px] text-slate-500">
+                  {carPark.totalCapacity !== null && (
+                    <span className="inline-flex items-center gap-0.5">
+                      <Car className="h-3 w-3 text-blue-600" />
+                      {carPark.totalCapacity}
+                    </span>
+                  )}
+                  {carPark.disabledSpaces !== null && carPark.disabledSpaces > 0 && (
+                    <span className="inline-flex items-center gap-0.5">
+                      <Accessibility className="h-3 w-3 text-sky-600" />
+                      {carPark.disabledSpaces}
+                    </span>
+                  )}
+                  {carPark.evSpaces !== null && carPark.evSpaces > 0 && (
+                    <span className="inline-flex items-center gap-0.5">
+                      <Zap className="h-3 w-3 text-emerald-600" />
+                      {carPark.evSpaces} EV
+                    </span>
+                  )}
+                  {!insideLez && (
+                    <span className="rounded bg-emerald-50 px-1 py-0.2 font-medium text-emerald-700">
+                      Outside LEZ
+                    </span>
+                  )}
+                </div>
+              </div>
+              <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700">
+                {formatDistance(distanceMeters)}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

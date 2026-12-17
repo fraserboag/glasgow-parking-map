@@ -1,0 +1,283 @@
+import { useEffect } from 'react';
+import {
+  AlertCircle,
+  Database,
+  Layers,
+  Loader2,
+  RefreshCw,
+  X,
+} from 'lucide-react';
+import { CATEGORY_LABELS, PARKING_LAYERS } from '../config/layers';
+import type { LayerCategory, LayerConfig, LayerId, LayerLoadState } from '../types/parking';
+
+interface LayerSidebarProps {
+  isOpen: boolean;
+  onClose: () => void;
+  visibility: Record<LayerId, boolean>;
+  loadStates: Record<LayerId, LayerLoadState>;
+  isLiveEnabled: boolean;
+  onToggleLayer: (id: LayerId) => void;
+  onRetryLayer: (id: LayerId) => void;
+  onRefreshAll: () => void;
+}
+
+const CATEGORY_ORDER: LayerCategory[] = ['car-parks', 'on-street', 'zones', 'ev-transit'];
+
+function LegendSwatch({ layer }: { layer: LayerConfig }) {
+  if (layer.geometryType === 'polygon') {
+    return (
+      <span
+        className="inline-block h-3.5 w-5 shrink-0 rounded-sm border-2 border-dashed"
+        style={{
+          backgroundColor: `${layer.color}22`,
+          borderColor: layer.strokeColor ?? layer.color,
+        }}
+        aria-hidden="true"
+      />
+    );
+  }
+  if (layer.geometryType === 'line') {
+    return (
+      <span
+        className="inline-block h-1.5 w-5 shrink-0 rounded-full"
+        style={{ backgroundColor: layer.color }}
+        aria-hidden="true"
+      />
+    );
+  }
+  const badgeChar = layer.category === 'car-parks' ? 'P' : '';
+
+  return (
+    <span
+      className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 border-white text-[8px] font-bold text-white shadow-sm ring-1 ring-slate-900/10"
+      style={{ backgroundColor: layer.color }}
+      aria-hidden="true"
+    >
+      {badgeChar}
+    </span>
+  );
+}
+
+export function LayerSidebar({
+  isOpen,
+  onClose,
+  visibility,
+  loadStates,
+  isLiveEnabled,
+  onToggleLayer,
+  onRetryLayer,
+  onRefreshAll,
+}: LayerSidebarProps) {
+  const activeCount = Object.values(visibility).filter(Boolean).length;
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && window.innerWidth < 768) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
+  return (
+    <>
+      {/* Mobile backdrop */}
+      {isOpen && (
+        <div
+          className="fixed inset-0 z-30 bg-slate-900/30 backdrop-blur-[1px] md:hidden"
+          onClick={onClose}
+          aria-hidden="true"
+        />
+      )}
+
+      <aside
+        aria-label="Map layers and legend"
+        className={`fixed inset-y-0 left-0 z-40 flex w-80 max-w-[88vw] flex-col border-r border-slate-200 bg-white shadow-2xl transition-transform duration-200 ease-out md:static md:z-20 md:w-84 md:shadow-none ${
+          isOpen ? 'translate-x-0' : '-translate-x-full md:hidden'
+        }`}
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3.5">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-700 text-white shadow-sm">
+              <Layers className="h-5 w-5" />
+            </div>
+            <div>
+              <h1 className="text-sm font-bold leading-tight text-slate-900">
+                Glasgow Parking Map
+              </h1>
+              <p className="text-[11px] text-slate-500">
+                {activeCount} of {PARKING_LAYERS.length} layers active
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={onRefreshAll}
+              title="Refresh active layers"
+              aria-label="Refresh active layers"
+              className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+            >
+              <RefreshCw className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              title="Close sidebar"
+              aria-label="Close sidebar"
+              className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* V2 status banner */}
+        <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-4 py-2 text-[11px]">
+          <span className="font-medium text-slate-600">Availability Feed</span>
+          {isLiveEnabled ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-2 py-0.5 font-semibold text-emerald-800">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+              Live (V2)
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-200/80 px-2 py-0.5 font-medium text-slate-600">
+              Static Data (V1)
+            </span>
+          )}
+        </div>
+
+        {/* Layer groups */}
+        <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4">
+          {CATEGORY_ORDER.map((category) => {
+            const layers = PARKING_LAYERS.filter((l) => l.category === category);
+            if (layers.length === 0) return null;
+
+            return (
+              <section key={category}>
+                <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  {CATEGORY_LABELS[category]}
+                </h2>
+                <div className="space-y-2">
+                  {layers.map((layer) => {
+                    const checked = visibility[layer.id];
+                    const state = loadStates[layer.id];
+
+                    return (
+                      <div
+                        key={layer.id}
+                        className={`rounded-xl border p-2.5 transition ${
+                          checked
+                            ? 'border-slate-200 bg-white shadow-xs'
+                            : 'border-transparent bg-slate-50/70 hover:bg-slate-100/70'
+                        }`}
+                      >
+                        <label className="flex cursor-pointer items-start gap-2.5">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => onToggleLayer(layer.id)}
+                            className="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2">
+                              <LegendSwatch layer={layer} />
+                              <span className="truncate text-xs font-semibold text-slate-800">
+                                {layer.name}
+                              </span>
+                            </div>
+                            <p className="mt-1 text-[11px] leading-snug text-slate-500">
+                              {layer.description}
+                            </p>
+
+                            {/* Per-layer status row */}
+                            <div className="mt-1.5 flex items-center justify-between text-[10px]">
+                              {state.status === 'loading' && (
+                                <span className="inline-flex items-center gap-1 text-blue-600">
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                  Loading council data…
+                                </span>
+                              )}
+                              {state.status === 'loaded' && (
+                                <div className="flex w-full items-center justify-between gap-2">
+                                  <span className="text-slate-400">
+                                    {state.featureCount.toLocaleString()}{' '}
+                                    {state.featureCount === 1 ? 'feature' : 'features'}
+                                  </span>
+                                  {state.isFallback && (
+                                    <span className="inline-flex items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 font-medium text-amber-700">
+                                      <Database className="h-2.5 w-2.5" />
+                                      Snapshot
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.preventDefault();
+                                          onRetryLayer(layer.id);
+                                        }}
+                                        className="ml-0.5 underline hover:text-amber-900"
+                                      >
+                                        Retry
+                                      </button>
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                              {state.status === 'idle' && (
+                                <span className="text-slate-400">Loads when enabled</span>
+                              )}
+                              {state.status === 'error' && (
+                                <div className="flex w-full items-center justify-between gap-2 text-red-600">
+                                  <span className="inline-flex items-center gap-1 truncate">
+                                    <AlertCircle className="h-3 w-3 shrink-0" />
+                                    {state.error || 'Unavailable'}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.preventDefault();
+                                      onRetryLayer(layer.id);
+                                    }}
+                                    className="shrink-0 font-semibold underline hover:text-red-800"
+                                  >
+                                    Retry
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </label>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+
+        {/* Footer & Open Government Licence Attribution */}
+        <footer className="border-t border-slate-200 bg-slate-50 px-4 py-3 text-[10px] leading-relaxed text-slate-500">
+          <p>
+            Contains Glasgow City Council public sector information licensed under the{' '}
+            <a
+              href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
+              target="_blank"
+              rel="noreferrer"
+              className="font-medium text-blue-700 underline hover:text-blue-900"
+            >
+              Open Government Licence v3.0
+            </a>
+            .
+          </p>
+          <p className="mt-1 text-slate-400">
+            Basemap © OpenStreetMap contributors, © CARTO.
+          </p>
+        </footer>
+      </aside>
+    </>
+  );
+}

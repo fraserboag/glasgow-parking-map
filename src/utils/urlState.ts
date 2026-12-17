@@ -1,0 +1,77 @@
+import { LAYER_BY_ID } from '../config/layers';
+import type { LayerId, QuickFilterId } from '../types/parking';
+
+export interface UrlMapState {
+  lat?: number;
+  lng?: number;
+  zoom?: number;
+  layers?: LayerId[];
+  filter?: QuickFilterId;
+  selectedId?: string;
+}
+
+const VALID_FILTERS = new Set<QuickFilterId>(['all', 'disabled', 'ev', 'council', 'outside-lez']);
+
+export function readUrlState(): UrlMapState {
+  if (typeof window === 'undefined') return {};
+  const params = new URLSearchParams(window.location.search);
+  const state: UrlMapState = {};
+
+  const lat = Number(params.get('lat'));
+  const lng = Number(params.get('lng'));
+  const zoom = Number(params.get('z'));
+  if (Number.isFinite(lat) && Number.isFinite(lng) && lat > 55 && lat < 57 && lng > -5.5 && lng < -3) {
+    state.lat = lat;
+    state.lng = lng;
+  }
+  if (Number.isFinite(zoom) && zoom >= 10 && zoom <= 19) {
+    state.zoom = zoom;
+  }
+
+  const layersParam = params.get('layers');
+  if (layersParam !== null) {
+    const parsed = layersParam
+      .split(',')
+      .map((s) => s.trim())
+      .filter((id): id is LayerId => Boolean(LAYER_BY_ID[id]));
+    state.layers = parsed;
+  }
+
+  const filterParam = params.get('filter') as QuickFilterId | null;
+  if (filterParam && VALID_FILTERS.has(filterParam)) {
+    state.filter = filterParam;
+  }
+
+  const selected = params.get('selected')?.trim();
+  if (selected) {
+    state.selectedId = selected;
+  }
+
+  return state;
+}
+
+export function writeUrlState(state: UrlMapState): void {
+  if (typeof window === 'undefined') return;
+  const params = new URLSearchParams();
+
+  if (state.lat !== undefined && state.lng !== undefined) {
+    params.set('lat', state.lat.toFixed(5));
+    params.set('lng', state.lng.toFixed(5));
+  }
+  if (state.zoom !== undefined) {
+    params.set('z', state.zoom.toFixed(1));
+  }
+  if (state.layers) {
+    params.set('layers', state.layers.join(','));
+  }
+  if (state.filter && state.filter !== 'all') {
+    params.set('filter', state.filter);
+  }
+  if (state.selectedId) {
+    params.set('selected', state.selectedId);
+  }
+
+  const query = params.toString();
+  const nextUrl = `${window.location.pathname}${query ? `?${query}` : ''}`;
+  window.history.replaceState(null, '', nextUrl);
+}
