@@ -1,0 +1,42 @@
+name: Update Parking Data Snapshots
+
+on:
+  schedule:
+    # Every Monday at 04:00 UTC (off-peak for Glasgow City Council ArcGIS servers)
+    - cron: '0 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-snapshots
+  cancel-in-progress: false
+
+jobs:
+  update-snapshots:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Fetch latest ArcGIS GeoJSON snapshots
+        run: node scripts/update-snapshots.mjs
+
+      - name: Commit and push if any snapshot changed
+        run: |
+          if [ -z "$(git status --porcelain public/data/fallback/)" ]; then
+            echo "No snapshot changes detected."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/data/fallback/
+          git commit -m "chore(data): refresh weekly parking layer snapshots"
+          git push

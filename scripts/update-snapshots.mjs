@@ -56,6 +56,7 @@ const LAYERS = [
 ];
 
 const MAX_PAGES = 15;
+const REQUEST_TIMEOUT_MS = 25_000;
 
 async function fetchLayer(layer) {
   const allFeatures = [];
@@ -72,7 +73,11 @@ async function fetchLayer(layer) {
     });
 
     const res = await fetch(`${layer.url}/query?${params.toString()}`, {
-      headers: { Accept: 'application/json' },
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': 'GlasgowParkingMapSnapshotBot/1.0',
+      },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
     if (!res.ok) {
       throw new Error(`HTTP ${res.status} for ${layer.id}`);
@@ -91,6 +96,10 @@ async function fetchLayer(layer) {
     offset += json.features.length;
   }
 
+  if (allFeatures.length === 0) {
+    throw new Error(`Empty FeatureCollection returned for ${layer.id}`);
+  }
+
   return { type: 'FeatureCollection', features: allFeatures };
 }
 
@@ -106,13 +115,27 @@ async function main() {
 
   await mkdir(OUTPUT_DIR, { recursive: true });
 
+  let succeeded = 0;
+  let failed = 0;
+
   for (const layer of targets) {
     process.stdout.write(`Fetching ${layer.id}... `);
-    const data = await fetchLayer(layer);
-    const outPath = path.join(OUTPUT_DIR, layer.file);
-    const payload = JSON.stringify(data);
-    await writeFile(outPath, payload, 'utf8');
-    console.log(`${data.features.length} features (${(payload.length / 1024).toFixed(1)} KB)`);
+    try {
+      const data = await fetchLayer(layer);
+      const outPath = path.join(OUTPUT_DIR, layer.file);
+      const payload = JSON.stringify(data);
+      await writeFile(outPath, payload, 'utf8');
+      console.log(`${data.features.length} features (${(payload.length / 1024).toFixed(1)} KB)`);
+      succeeded++;
+    } catch (err) {
+      failed++;
+      console.warn(`SKIPPED (${err instanceof Error ? err.message : String(err)})`);
+    }
+  }
+
+  console.log(`\nDone: ${succeeded} updated, ${failed} skipped.`);
+  if (succeeded === 0) {
+    process.exit(1);
   }
 }
 
