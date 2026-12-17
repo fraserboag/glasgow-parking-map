@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { FeatureCollection } from 'geojson';
+import { POPULAR_CAR_PARKS } from '../../components/ParkingGuideModal';
 import {
   filterLayerGeoJson,
+  findCarParkByMatch,
   formatDistance,
   getCarParkList,
   haversineMeters,
@@ -274,5 +276,103 @@ describe('spatial utilities', () => {
     const byName = new Map(items.map((item) => [item.carPark.name, item.insideLez]));
     expect(byName.get('Buchanan Galleries')).toBe(true);
     expect(byName.get('Glasgow Royal Infirmary')).toBe(false);
+  });
+
+  it('resolves every Popular Car Park from the FAQ guide to a real car park feature', () => {
+    const rawCouncil: FeatureCollection = {
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [-4.252885853675291, 55.86559750332686] },
+          properties: { OBJECTID_1: 8, NAME: 'Concert Square', WORKTEXT: 'Multi Storey' },
+        },
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [-4.258763997333325, 55.86664006491693] },
+          properties: { OBJECTID_1: 3, NAME: 'Cambridge Street', WORKTEXT: 'Multi Storey' },
+        },
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [-4.257982439153139, 55.867768852026956] },
+          properties: { OBJECTID_1: 9, NAME: 'Dundasvale', WORKTEXT: 'Multi Storey' },
+        },
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [-4.236714049377279, 55.859533213085214] },
+          properties: { OBJECTID_1: 360, NAME: 'Duke Street', WORKTEXT: 'Multi Storey' },
+        },
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [-4.282472915674296, 55.859970917681885] },
+          properties: { OBJECTID_1: 359, NAME: 'SECC', WORKTEXT: 'Multi Storey' },
+        },
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [-4.289602704817904, 55.86894407650314] },
+          properties: { OBJECTID_1: 24, NAME: 'Kelvingove Rear', WORKTEXT: 'Pay and Display' },
+        },
+      ],
+    };
+
+    const rawPrivate: FeatureCollection = {
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [-4.24973830644174, 55.8639565157798] },
+          properties: { OBJECTID: 1, Name: 'Buchanan Galleries', Ownership: 'Private', Total: 1939 },
+        },
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [-4.25316881508861, 55.8566858735916] },
+          properties: { OBJECTID: 2, Name: 'St Enoch Shopping Centre', Ownership: 'Private', Total: 718 },
+        },
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [-4.25286988820733, 55.8655977958172] },
+          properties: { OBJECTID: 6, Name: 'Concert Square', Operator: 'City Parking', Ownership: 'Public', Total: 598 },
+        },
+      ],
+    };
+
+    const { councilFc, privateFc } = reconcileCarParkLayers(rawCouncil, rawPrivate);
+    const layerData = {
+      'council-car-parks': councilFc,
+      'private-car-parks': privateFc,
+    };
+
+    for (const popular of POPULAR_CAR_PARKS) {
+      const matched = findCarParkByMatch(layerData, popular);
+      expect(matched, `Expected ${popular.name} to match a real car park`).not.toBeNull();
+      expect(matched?.layerId).toBe(popular.layerId);
+      expect(matched?.coordinates).not.toBeNull();
+      expect(haversineMeters(popular.coords, matched!.coordinates!)).toBeLessThan(50);
+    }
+  });
+
+  it('falls back to nearest car park by coordinates if a car park name changes', () => {
+    const council: FeatureCollection = {
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [-4.2896, 55.86894] },
+          properties: { OBJECTID_1: 24, NAME: 'Kelvingrove Rear (Renamed)' },
+        },
+      ],
+    };
+
+    const matched = findCarParkByMatch(
+      { 'council-car-parks': council },
+      {
+        matchKey: 'kelvingove rear',
+        layerId: 'council-car-parks',
+        coords: [-4.2896, 55.86894],
+      },
+    );
+
+    expect(matched?.id).toBe('council-24');
+    expect(matched?.name).toBe('Kelvingrove Rear (Renamed)');
   });
 });

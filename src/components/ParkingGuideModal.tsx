@@ -1,39 +1,73 @@
 import { useEffect } from 'react';
 import { HelpCircle, MapPin, X } from 'lucide-react';
 
-interface PopularDestination {
+export interface PopularCarParkSpec {
   name: string;
   area: string;
+  matchKey: string;
+  layerId: 'council-car-parks' | 'private-car-parks';
   coords: [number, number];
   outsideLez?: boolean;
 }
 
-const POPULAR_CAR_PARKS: PopularDestination[] = [
-  { name: 'Buchanan Galleries', area: 'City Centre (G1 2FF)', coords: [-4.24974, 55.86396] },
-  { name: 'St Enoch Shopping Centre', area: 'City Centre (G1 4BW)', coords: [-4.25317, 55.85669] },
-  { name: 'Concert Square', area: 'Cowcaddens (G4 0LU)', coords: [-4.25287, 55.8656] },
-  { name: 'Cambridge Street', area: 'Sauchiehall St (G2 3HN)', coords: [-4.25875, 55.86665] },
+export const POPULAR_CAR_PARKS: PopularCarParkSpec[] = [
+  {
+    name: 'Buchanan Galleries',
+    area: 'City Centre (G1 2FF)',
+    matchKey: 'buchanan galleries',
+    layerId: 'private-car-parks',
+    coords: [-4.24974, 55.86396],
+  },
+  {
+    name: 'St Enoch Shopping Centre',
+    area: 'City Centre (G1 4BW)',
+    matchKey: 'st enoch shopping centre',
+    layerId: 'private-car-parks',
+    coords: [-4.25317, 55.85669],
+  },
+  {
+    name: 'Concert Square',
+    area: 'Cowcaddens (G4 0LU)',
+    matchKey: 'concert square',
+    layerId: 'council-car-parks',
+    coords: [-4.25287, 55.8656],
+  },
+  {
+    name: 'Cambridge Street',
+    area: 'Sauchiehall St (G2 3HN)',
+    matchKey: 'cambridge street',
+    layerId: 'council-car-parks',
+    coords: [-4.25875, 55.86665],
+  },
   {
     name: 'Dundasvale',
     area: 'Cowcaddens (G4 0SY)',
+    matchKey: 'dundasvale',
+    layerId: 'council-car-parks',
     coords: [-4.258, 55.86779],
     outsideLez: true,
   },
   {
     name: 'Duke Street',
     area: 'Collegelands (G4 0UW)',
+    matchKey: 'duke street',
+    layerId: 'council-car-parks',
     coords: [-4.23671, 55.85954],
     outsideLez: true,
   },
   {
     name: 'SECC / OVO Hydro',
     area: 'Finnieston',
+    matchKey: 'secc',
+    layerId: 'council-car-parks',
     coords: [-4.28247, 55.85997],
     outsideLez: true,
   },
   {
     name: 'Kelvingrove Museum',
     area: 'West End',
+    matchKey: 'kelvingove rear',
+    layerId: 'council-car-parks',
     coords: [-4.2896, 55.86894],
     outsideLez: true,
   },
@@ -70,13 +104,13 @@ const FAQ_ITEMS = [
 interface ParkingGuideModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onJumpToLocation: (coords: [number, number], label: string) => void;
+  onSelectPopularCarPark: (carPark: PopularCarParkSpec) => void;
 }
 
 export function ParkingGuideModal({
   isOpen,
   onClose,
-  onJumpToLocation,
+  onSelectPopularCarPark,
 }: ParkingGuideModalProps) {
   useEffect(() => {
     if (!isOpen) return;
@@ -144,7 +178,7 @@ export function ParkingGuideModal({
                   key={dest.name}
                   type="button"
                   onClick={() => {
-                    onJumpToLocation(dest.coords, dest.name);
+                    onSelectPopularCarPark(dest);
                     onClose();
                   }}
                   className="flex items-start justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-left transition hover:border-blue-300 hover:bg-blue-50/60"

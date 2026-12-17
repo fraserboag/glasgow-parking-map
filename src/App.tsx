@@ -3,14 +3,14 @@ import { Layers } from 'lucide-react';
 import { FeatureDetailPanel } from './components/FeatureDetailPanel';
 import { LayerSidebar } from './components/LayerSidebar';
 import { NearestCarParksCard } from './components/NearestCarParksCard';
-import { ParkingGuideModal } from './components/ParkingGuideModal';
+import { ParkingGuideModal, type PopularCarParkSpec } from './components/ParkingGuideModal';
 import { ParkingMap } from './components/ParkingMap';
 import { QuickFilterBar } from './components/QuickFilterBar';
 import { SearchBar } from './components/SearchBar';
 import { GLASGOW_CENTER, GLASGOW_DEFAULT_ZOOM, PARKING_LAYERS } from './config/layers';
 import { useParkingLayers } from './hooks/useParkingLayers';
 import type { CarPark, GeocodeResult, LayerId, ParkingFeature, QuickFilterId } from './types/parking';
-import { findFeatureById, getCarParkList } from './utils/spatial';
+import { findCarParkByMatch, findFeatureById, getCarParkList } from './utils/spatial';
 import {
   buildShareUrl,
   inferLayerIdFromFeatureId,
@@ -59,13 +59,15 @@ export function App() {
     lng: number;
     lat: number;
     zoom?: number;
-    label?: string;
   } | null>(null);
+  const [searchMarker, setSearchMarker] = useState<[number, number] | null>(null);
   const [referencePoint, setReferencePoint] = useState<{
     coords: [number, number];
     label: string;
   } | null>(null);
   const [showNearestCard, setShowNearestCard] = useState(false);
+  const [pendingPopularCarPark, setPendingPopularCarPark] =
+    useState<PopularCarParkSpec | null>(null);
 
   const [userLocation, setUserLocation] = useState<{ lng: number; lat: number } | null>(null);
   const [isLocating, setIsLocating] = useState(false);
@@ -195,8 +197,8 @@ export function App() {
       lng: result.lng,
       lat: result.lat,
       zoom: 15,
-      label: result.shortName,
     });
+    setSearchMarker([result.lng, result.lat]);
     setReferencePoint({
       coords: [result.lng, result.lat],
       label: result.shortName,
@@ -205,6 +207,7 @@ export function App() {
   }, []);
 
   const handleClearSearch = useCallback(() => {
+    setSearchMarker(null);
     setReferencePoint(null);
     setShowNearestCard(false);
   }, []);
@@ -222,6 +225,7 @@ export function App() {
       (pos) => {
         const coords = { lng: pos.coords.longitude, lat: pos.coords.latitude };
         setUserLocation(coords);
+        setSearchMarker(null);
         setFlyToTarget({ ...coords, zoom: 15 });
         setReferencePoint({
           coords: [coords.lng, coords.lat],
@@ -251,6 +255,7 @@ export function App() {
   const handleSelectCarPark = useCallback(
     (carPark: CarPark) => {
       restoredSelectedRef.current = true;
+      ensureLayerVisible(carPark.layerId);
       const liveStatus =
         liveByMatchKey.get(carPark.id) ?? liveByMatchKey.get(carPark.normalizedMatchKey);
       setSelectedFeature(liveStatus ? { ...carPark, liveStatus } : carPark);
@@ -262,7 +267,7 @@ export function App() {
         });
       }
     },
-    [liveByMatchKey],
+    [ensureLayerVisible, liveByMatchKey],
   );
 
   const getFeatureShareUrl = useCallback(
@@ -283,16 +288,59 @@ export function App() {
     [activeFilter, viewport.lat, viewport.lng, viewport.zoom, visibility],
   );
 
-  const handleJumpToGuideLocation = useCallback((coords: [number, number], label: string) => {
-    setFlyToTarget({
-      lng: coords[0],
-      lat: coords[1],
-      zoom: 16,
-      label,
-    });
-    setReferencePoint({ coords, label });
-    setShowNearestCard(true);
-  }, []);
+  const handleSelectPopularCarPark = useCallback(
+    (target: PopularCarParkSpec) => {
+      ensureLayerVisible(target.layerId);
+      setSearchMarker(null);
+      setReferencePoint(null);
+      setShowNearestCard(false);
+
+      const matched = findCarParkByMatch(layerData, target);
+      if (matched) {
+        setPendingPopularCarPark(null);
+        if (
+          activeFilter !== 'all' &&
+          !carParkItems.some((item) => item.carPark.id === matched.id)
+        ) {
+          setActiveFilter('all');
+        }
+        handleSelectCarPark(matched);
+        return;
+      }
+
+      // Layer hasn't finished loading yet; fly to the area and select once data arrives
+      setPendingPopularCarPark(target);
+      setFlyToTarget({
+        lng: target.coords[0],
+        lat: target.coords[1],
+        zoom: 16,
+      });
+    },
+    [activeFilter, carParkItems, ensureLayerVisible, handleSelectCarPark, layerData],
+  );
+
+  // Resolve a popular car park selection if its layer was still loading when clicked
+  useEffect(() => {
+    if (!pendingPopularCarPark) return;
+
+    const matched = findCarParkByMatch(layerData, pendingPopularCarPark);
+    if (matched) {
+      setPendingPopularCarPark(null);
+      if (
+        activeFilter !== 'all' &&
+        !carParkItems.some((item) => item.carPark.id === matched.id)
+      ) {
+        setActiveFilter('all');
+      }
+      handleSelectCarPark(matched);
+      return;
+    }
+
+    const layerStatus = loadStates[pendingPopularCarPark.layerId]?.status;
+    if (layerStatus === 'loaded' || layerStatus === 'error') {
+      setPendingPopularCarPark(null);
+    }
+  }, [activeFilter, carParkItems, handleSelectCarPark, layerData, loadStates, pendingPopularCarPark]);
 
   const activeLayerCount = Object.values(visibility).filter(Boolean).length;
 
@@ -361,6 +409,7 @@ export function App() {
           onSelectFeature={handleSelectFeature}
           onViewportChange={setViewport}
           flyToTarget={flyToTarget}
+          searchMarker={searchMarker}
           userLocation={userLocation}
         />
 
@@ -383,7 +432,7 @@ export function App() {
       <ParkingGuideModal
         isOpen={isGuideOpen}
         onClose={() => setIsGuideOpen(false)}
-        onJumpToLocation={handleJumpToGuideLocation}
+        onSelectPopularCarPark={handleSelectPopularCarPark}
       />
     </div>
   );

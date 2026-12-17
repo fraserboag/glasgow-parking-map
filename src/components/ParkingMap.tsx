@@ -30,7 +30,8 @@ interface ParkingMapProps {
   selectedFeature: ParkingFeature | null;
   onSelectFeature: (feature: ParkingFeature | null) => void;
   onViewportChange: (viewport: { lng: number; lat: number; zoom: number }) => void;
-  flyToTarget: { lng: number; lat: number; zoom?: number; label?: string } | null;
+  flyToTarget: { lng: number; lat: number; zoom?: number } | null;
+  searchMarker: [number, number] | null;
   userLocation: { lng: number; lat: number } | null;
 }
 
@@ -69,6 +70,7 @@ export function ParkingMap({
   onSelectFeature,
   onViewportChange,
   flyToTarget,
+  searchMarker,
   userLocation,
 }: ParkingMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -647,18 +649,26 @@ export function ParkingMap({
       zoom: flyToTarget.zoom ?? 15.5,
       essential: true,
     });
-
-    if (flyToTarget.label) {
-      searchMarkerRef.current?.remove();
-      const el = document.createElement('div');
-      el.className =
-        'h-4 w-4 rounded-full border-2 border-white bg-rose-600 shadow-lg ring-4 ring-rose-500/25';
-
-      searchMarkerRef.current = new maplibregl.Marker({ element: el })
-        .setLngLat([flyToTarget.lng, flyToTarget.lat])
-        .addTo(map);
-    }
   }, [flyToTarget]);
+
+  // Show or clear address search marker
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    searchMarkerRef.current?.remove();
+    searchMarkerRef.current = null;
+
+    if (!searchMarker) return;
+
+    const el = document.createElement('div');
+    el.className =
+      'h-4 w-4 rounded-full border-2 border-white bg-rose-600 shadow-lg ring-4 ring-rose-500/25';
+
+    searchMarkerRef.current = new maplibregl.Marker({ element: el })
+      .setLngLat(searchMarker)
+      .addTo(map);
+  }, [searchMarker]);
 
   // Show user geolocation dot
   useEffect(() => {

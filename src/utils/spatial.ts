@@ -342,3 +342,60 @@ export function findFeatureById(
 
   return null;
 }
+
+/**
+ * Resolves a car park from loaded car park layers by normalized match key,
+ * falling back to the nearest car park within `maxFallbackMeters` of `coords`.
+ */
+export function findCarParkByMatch(
+  layerData: Partial<Record<LayerId, FeatureCollection>>,
+  target: {
+    matchKey: string;
+    layerId?: LayerId;
+    coords?: [number, number];
+  },
+  maxFallbackMeters = 150,
+): CarPark | null {
+  const defaultOrder: LayerId[] = ['council-car-parks', 'private-car-parks'];
+  const searchOrder: LayerId[] = target.layerId
+    ? [target.layerId, ...defaultOrder.filter((id) => id !== target.layerId)]
+    : defaultOrder;
+
+  const normalizedTargetKey = normalizeMatchKey(target.matchKey);
+  const candidates: CarPark[] = [];
+
+  for (const layerId of searchOrder) {
+    const fc = layerData[layerId];
+    if (!fc) continue;
+
+    for (const feat of fc.features) {
+      const coords = extractFeatureCoordinates(feat.geometry);
+      const normalized = normalizeFeature(
+        layerId,
+        (feat.properties ?? {}) as Record<string, unknown>,
+        coords,
+      );
+      if (normalized.kind !== 'car_park') continue;
+      if (normalized.normalizedMatchKey === normalizedTargetKey) {
+        return normalized;
+      }
+      candidates.push(normalized);
+    }
+  }
+
+  if (target.coords) {
+    let best: CarPark | null = null;
+    let bestDist = maxFallbackMeters;
+    for (const carPark of candidates) {
+      if (!carPark.coordinates) continue;
+      const dist = haversineMeters(target.coords, carPark.coordinates);
+      if (dist <= bestDist) {
+        best = carPark;
+        bestDist = dist;
+      }
+    }
+    return best;
+  }
+
+  return null;
+}
