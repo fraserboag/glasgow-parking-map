@@ -71,6 +71,7 @@ const FEATURE_ID_PREFIX_TO_LAYER: Array<[prefix: string, layerId: LayerId]> = [
   ['meter-', 'parking-meters'],
   ['cc-space-', 'city-centre-on-street-all'],
   ['pnr-', 'park-and-ride'],
+  ['ev-', 'ev-chargers'],
   ['lez-', 'lez-zone'],
 ];
 

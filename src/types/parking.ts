@@ -3,12 +3,13 @@ export type LayerId =
   | 'private-car-parks'
   | 'parking-meters'
   | 'park-and-ride'
+  | 'ev-chargers'
   | 'lez-zone'
   | 'city-centre-on-street-all';
 
 export type QuickFilterId = 'all' | 'multi-storey' | 'disabled' | 'ev' | 'council' | 'outside-lez';
 
-export type LayerCategory = 'car-parks' | 'on-street' | 'zones' | 'ev-transit';
+export type LayerCategory = 'car-parks' | 'on-street' | 'other';
 
 export type LayerGeometryType = 'point' | 'line' | 'polygon';
 
@@ -21,7 +22,9 @@ export interface LayerConfig {
   url: string;
   /** Optional ArcGIS SQL WHERE clause (defaults to '1=1') */
   whereClause?: string;
-  /** Optional local static GeoJSON snapshot used automatically if the live council server fails */
+  /** When true, live fetches only go through `/api/parking-layer` (never direct client-side ArcGIS) */
+  proxyOnly?: boolean;
+  /** Optional local static GeoJSON snapshot used automatically if the live server fails */
   fallbackUrl?: string;
   geometryType: LayerGeometryType;
   color: string;
@@ -29,6 +32,8 @@ export interface LayerConfig {
   defaultVisible: boolean;
   maxRecordCount: number;
   sourceLabel: string;
+  /** Licence string shown in feature attribution (defaults to 'OGL v3') */
+  licenseLabel?: string;
   v2LiveEnabled?: boolean;
 }
 
@@ -114,12 +119,43 @@ export interface ParkAndRideSite extends BaseParkingFeature {
   status: string;
 }
 
+export type EvPowerTier = 'ultra-rapid' | 'rapid' | 'fast' | 'slow' | 'unknown';
+
+export interface EvConnector {
+  type: string;
+  powerKw: number | null;
+  quantity: number | null;
+  currentType: string | null;
+}
+
+export interface EvChargerSite extends BaseParkingFeature {
+  kind: 'ev_charger';
+  ocmId: number | null;
+  address: string | null;
+  postcode: string | null;
+  operator: string | null;
+  usageType: string | null;
+  usageCost: string | null;
+  status: string | null;
+  isOperational: boolean;
+  numberOfPoints: number | null;
+  maxPowerKw: number | null;
+  powerTier: EvPowerTier;
+  connectors: EvConnector[];
+  connectorsSummary: string | null;
+  accessComments: string | null;
+  infoUrl: string | null;
+  operatorUrl: string | null;
+  lastVerified: string | null;
+}
+
 export type ParkingFeature =
   | CarPark
   | ParkingMeter
   | ParkingZone
   | ParkingBay
-  | ParkAndRideSite;
+  | ParkAndRideSite
+  | EvChargerSite;
 
 export interface GeocodeResult {
   id: string;

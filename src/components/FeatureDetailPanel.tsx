@@ -19,7 +19,15 @@ import {
   formatRelativeTimestamp,
   getAvailabilityBadgeMeta,
 } from '../services/liveAvailabilityProvider';
-import type { CarPark, ParkingFeature } from '../types/parking';
+import type { CarPark, EvPowerTier, ParkingFeature } from '../types/parking';
+
+const POWER_TIER_LABELS: Record<EvPowerTier, string> = {
+  'ultra-rapid': 'Ultra-Rapid',
+  rapid: 'Rapid',
+  fast: 'Fast',
+  slow: 'Slow',
+  unknown: 'EV Charger',
+};
 
 interface FeatureDetailPanelProps {
   feature: ParkingFeature | null;
@@ -289,12 +297,86 @@ export function FeatureDetailPanel({
 
           {feature.kind === 'park_and_ride' && (
             <>
-              <div className="mb-3 flex items-center gap-2 rounded-xl bg-teal-50 px-3 py-2 text-xs font-medium text-teal-900">
-                <TrainFront className="h-4 w-4 shrink-0 text-teal-700" />
+              <div className="mb-3 flex items-center gap-2 rounded-xl bg-pink-50 px-3 py-2 text-xs font-medium text-pink-900">
+                <TrainFront className="h-4 w-4 shrink-0 text-pink-700" />
                 <span>Status: {feature.status}</span>
               </div>
               <div className="mt-3">
                 <DirectionsLink coordinates={feature.coordinates} />
+              </div>
+            </>
+          )}
+
+          {feature.kind === 'ev_charger' && (
+            <>
+              <div
+                className={`mb-3 flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-semibold ${
+                  feature.isOperational
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                    : 'border-slate-200 bg-slate-100 text-slate-700'
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <Zap
+                    className={`h-4 w-4 shrink-0 ${
+                      feature.isOperational ? 'text-emerald-600' : 'text-slate-500'
+                    }`}
+                  />
+                  <span>
+                    {POWER_TIER_LABELS[feature.powerTier]}
+                    {feature.maxPowerKw !== null ? ` · Up to ${feature.maxPowerKw} kW` : ''}
+                  </span>
+                </span>
+                {feature.status && (
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                      feature.isOperational
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : 'bg-slate-200 text-slate-700'
+                    }`}
+                  >
+                    {feature.status}
+                  </span>
+                )}
+              </div>
+
+              <div className="divide-y divide-slate-100">
+                {feature.connectors.length > 0 && (
+                  <div className="flex items-start justify-between gap-3 py-1.5 text-xs">
+                    <span className="shrink-0 text-slate-500">Charger Types</span>
+                    <ul className="space-y-0.5 text-right font-medium text-slate-900">
+                      {feature.connectors.map((conn, idx) => (
+                        <li key={`${conn.type}-${conn.powerKw ?? 'na'}-${idx}`}>
+                          {conn.quantity !== null ? `${conn.quantity}× ` : ''}
+                          {conn.type}
+                          {conn.powerKw !== null ? ` (${conn.powerKw} kW)` : ''}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                <DetailRow label="Operator" value={feature.operator} />
+                <DetailRow label="Charging Points" value={feature.numberOfPoints} />
+                <DetailRow label="Access" value={feature.usageType} />
+                <DetailRow label="Tariff / Cost" value={feature.usageCost} />
+                <DetailRow label="Address" value={feature.address} />
+                <DetailRow label="Postcode" value={feature.postcode} />
+                <DetailRow label="Notes" value={feature.accessComments} />
+              </div>
+
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <DirectionsLink coordinates={feature.coordinates} />
+                {feature.infoUrl && (
+                  <a
+                    href={feature.infoUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    Charger Details
+                  </a>
+                )}
               </div>
             </>
           )}
@@ -332,7 +414,9 @@ export function FeatureDetailPanel({
         {/* Source footer */}
         <div className="mt-3 flex items-center gap-1.5 border-t border-slate-100 pt-2.5 text-[10px] text-slate-400">
           <Building2 className="h-3 w-3" />
-          <span>Source: {layer?.sourceLabel ?? 'Glasgow City Council'} (OGL v3)</span>
+          <span>
+            Source: {layer?.sourceLabel ?? 'Glasgow City Council'} ({layer?.licenseLabel ?? 'OGL v3'})
+          </span>
         </div>
       </div>
     </div>

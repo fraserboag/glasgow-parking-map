@@ -25,7 +25,9 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Fetch latest ArcGIS GeoJSON snapshots
+      - name: Fetch latest ArcGIS & Open Charge Map GeoJSON snapshots
+        env:
+          OCM_API_KEY: ${{ secrets.OCM_API_KEY }}
         run: node scripts/update-snapshots.mjs
 
       - name: Commit and push if any snapshot changed

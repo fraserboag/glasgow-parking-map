@@ -80,7 +80,7 @@ export const PARKING_LAYERS: LayerConfig[] = [
     name: 'Low Emission Zone (LEZ)',
     shortName: 'LEZ Boundary',
     description: 'Glasgow City Centre Low Emission Zone enforcement boundary',
-    category: 'zones',
+    category: 'other',
     url: 'https://www.mapping.glasgow.gov.uk/arcgis_web/rest/services/OPEN_DATA/Low_Emission_Zone/MapServer/0',
     fallbackUrl: '/data/fallback/lez-zone.geojson',
     geometryType: 'polygon',
@@ -91,15 +91,32 @@ export const PARKING_LAYERS: LayerConfig[] = [
     sourceLabel: 'Glasgow City Council Open Data',
   },
   {
+    id: 'ev-chargers',
+    name: 'EV Charging Stations',
+    shortName: 'EV Charger',
+    description: 'Public EV chargers at petrol stations, supermarkets, car parks & on-street bays',
+    category: 'other',
+    url: '/api/parking-layer?id=ev-chargers',
+    proxyOnly: true,
+    fallbackUrl: '/data/fallback/ev-chargers.geojson',
+    geometryType: 'point',
+    color: '#16a34a', // Green 600
+    strokeColor: '#ffffff',
+    defaultVisible: false,
+    maxRecordCount: 1000,
+    sourceLabel: 'Open Charge Map',
+    licenseLabel: 'CC BY 4.0',
+  },
+  {
     id: 'park-and-ride',
     name: 'Park & Ride Sites',
     shortName: 'Park & Ride',
     description: 'Current rail and subway Park & Ride facilities across Glasgow',
-    category: 'ev-transit',
+    category: 'other',
     url: 'https://services2.arcgis.com/Ne8d9gKn5SJ3eAaw/arcgis/rest/services/Park_and_Ride/FeatureServer/3',
     fallbackUrl: '/data/fallback/park-and-ride.geojson',
     geometryType: 'point',
-    color: '#0f766e', // Teal 700
+    color: '#be185d', // Pink 700
     strokeColor: '#ffffff',
     defaultVisible: true,
     maxRecordCount: 2000,
@@ -114,6 +131,5 @@ export const LAYER_BY_ID: Record<string, LayerConfig> = Object.fromEntries(
 export const CATEGORY_LABELS: Record<LayerConfig['category'], string> = {
   'car-parks': 'Car Parks',
   'on-street': 'On-Street & Meters',
-  zones: 'Zones & Restrictions',
-  'ev-transit': 'Park & Ride',
+  other: 'Other',
 };

@@ -260,4 +260,47 @@ describe('arcgisProvider', () => {
     expect(normalizeMatchKey('  CADOGAN SQUARE  ')).toBe('cadogan square');
     expect(normalizeMatchKey('Cambridge Street Car Park')).toBe('cambridge street');
   });
+
+  it('normalizes Open Charge Map EV charger features including connector badges', () => {
+    const charger = normalizeFeature(
+      'ev-chargers',
+      {
+        ocmId: 123456,
+        name: 'Shell Recharge Sauchiehall',
+        address: '123 Sauchiehall Street, Glasgow',
+        postcode: 'G2 3ER',
+        operator: 'Shell Recharge',
+        usageType: 'Public - Pay At Location',
+        usageCost: '£0.79/kWh',
+        status: 'Operational',
+        isOperational: true,
+        numberOfPoints: 4,
+        maxPowerKw: 150,
+        powerTier: 'ultra-rapid',
+        connectorsSummary: '2× CCS (Type 2) (150 kW), 2× CHAdeMO (50 kW)',
+        connectorsJson: JSON.stringify([
+          { type: 'CCS (Type 2)', powerKw: 150, quantity: 2, currentType: 'DC' },
+          { type: 'CHAdeMO', powerKw: 50, quantity: 2, currentType: 'DC' },
+        ]),
+        infoUrl: 'https://openchargemap.org/site/poi/details/123456',
+      },
+      [-4.262, 55.865],
+    );
+
+    expect(charger.kind).toBe('ev_charger');
+    if (charger.kind === 'ev_charger') {
+      expect(charger.id).toBe('ev-123456');
+      expect(charger.operator).toBe('Shell Recharge');
+      expect(charger.powerTier).toBe('ultra-rapid');
+      expect(charger.maxPowerKw).toBe(150);
+      expect(charger.isOperational).toBe(true);
+      expect(charger.connectors).toHaveLength(2);
+      expect(charger.connectors[0]).toEqual({
+        type: 'CCS (Type 2)',
+        powerKw: 150,
+        quantity: 2,
+        currentType: 'DC',
+      });
+    }
+  });
 });

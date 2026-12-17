@@ -1,6 +1,9 @@
 import type { Feature, FeatureCollection, Geometry } from 'geojson';
 import type {
   CarPark,
+  EvChargerSite,
+  EvConnector,
+  EvPowerTier,
   LayerConfig,
   LayerId,
   ParkAndRideSite,
@@ -219,6 +222,35 @@ async function fetchLiveGeoJson(
   layer: LayerConfig,
   signal?: AbortSignal,
 ): Promise<FeatureCollection> {
+  // Proxy-only layers (such as Open Charge Map, which requires a server-side API key)
+  // always fetch through `/api/parking-layer` and never call direct ArcGIS endpoints.
+  if (layer.proxyOnly) {
+    const proxyRes = await fetchWithTimeout(
+      `/api/parking-layer?id=${encodeURIComponent(layer.id)}`,
+      LIVE_REQUEST_TIMEOUT_MS,
+      signal,
+    );
+    if (!proxyRes.ok) {
+      let detail = `HTTP ${proxyRes.status}`;
+      try {
+        const errBody = (await proxyRes.json()) as { error?: string };
+        if (errBody?.error) detail = errBody.error;
+      } catch {
+        // ignore non-JSON error body
+      }
+      throw new Error(detail);
+    }
+    const proxyJson = (await proxyRes.json()) as FeatureCollection;
+    if (
+      proxyJson.type !== 'FeatureCollection' ||
+      !Array.isArray(proxyJson.features) ||
+      (proxyJson.features.length === 0 && Boolean(layer.fallbackUrl))
+    ) {
+      throw new Error(`Invalid or empty GeoJSON response for ${layer.shortName}`);
+    }
+    return proxyJson;
+  }
+
   // In production on Vercel, prefer the edge-cached `/api/parking-layer` proxy
   // so traffic spikes do not overload Glasgow City Council's ArcGIS servers.
   if (USE_EDGE_PROXY) {
@@ -585,6 +617,67 @@ export function normalizeFeature(
         status: cleanString(raw.Status) ?? 'Current',
       };
       return site;
+    }
+
+    case 'ev-chargers': {
+      const ocmId = cleanNumber(raw.ocmId);
+      const name = cleanString(raw.name) ?? 'EV Charging Station';
+      const rawTier = cleanString(raw.powerTier);
+      const powerTier: EvPowerTier =
+        rawTier === 'ultra-rapid' ||
+        rawTier === 'rapid' ||
+        rawTier === 'fast' ||
+        rawTier === 'slow'
+          ? rawTier
+          : 'unknown';
+
+      let connectors: EvConnector[] = [];
+      if (typeof raw.connectorsJson === 'string' && raw.connectorsJson.length > 0) {
+        try {
+          const parsed = JSON.parse(raw.connectorsJson) as unknown;
+          if (Array.isArray(parsed)) {
+            connectors = parsed
+              .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === 'object'))
+              .map((c) => ({
+                type: cleanString(c.type) ?? 'Standard Connector',
+                powerKw: cleanNumber(c.powerKw),
+                quantity: cleanNumber(c.quantity),
+                currentType: cleanString(c.currentType),
+              }));
+          }
+        } catch {
+          // ignore malformed connector payload
+        }
+      }
+
+      const rawOp = raw.isOperational;
+      const isOperational = rawOp === false || rawOp === 'false' ? false : true;
+
+      const charger: EvChargerSite = {
+        kind: 'ev_charger',
+        id: `ev-${ocmId ?? normalizeMatchKey(name) ?? 'unknown'}`,
+        layerId,
+        name,
+        coordinates,
+        ocmId,
+        address: cleanString(raw.address),
+        postcode: cleanString(raw.postcode),
+        operator: cleanString(raw.operator),
+        usageType: cleanString(raw.usageType),
+        usageCost: cleanString(raw.usageCost),
+        status: cleanString(raw.status),
+        isOperational,
+        numberOfPoints: cleanNumber(raw.numberOfPoints),
+        maxPowerKw: cleanNumber(raw.maxPowerKw),
+        powerTier,
+        connectors,
+        connectorsSummary: cleanString(raw.connectorsSummary),
+        accessComments: cleanString(raw.accessComments),
+        infoUrl: cleanString(raw.infoUrl),
+        operatorUrl: cleanString(raw.operatorUrl),
+        lastVerified: cleanString(raw.lastVerified),
+      };
+      return charger;
     }
 
     case 'lez-zone': {

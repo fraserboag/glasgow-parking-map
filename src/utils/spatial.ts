@@ -211,6 +211,7 @@ export function filterLayerGeoJson(
     }
 
     if (filter === 'ev') {
+      if (layerId === 'ev-chargers') return true;
       if (layerId === 'private-car-parks' || layerId === 'council-car-parks') {
         return toNumber(props.EV_spaces) > 0;
       }

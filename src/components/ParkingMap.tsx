@@ -48,9 +48,39 @@ function isWebGlSupported(): boolean {
   }
 }
 
+/**
+ * Draws a crisp white lightning bolt (matching the Lucide Zap icon in the sidebar legend)
+ * onto an offscreen canvas so MapLibre renders it reliably without depending on basemap font glyphs.
+ */
+function createZapIconImageData(): ImageData | null {
+  const size = 32;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  // Scale Lucide's 24x24 viewBox to 32x32
+  const scale = size / 24;
+  ctx.scale(scale, scale);
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.moveTo(13, 2);
+  ctx.lineTo(3, 14);
+  ctx.lineTo(12, 14);
+  ctx.lineTo(11, 22);
+  ctx.lineTo(21, 10);
+  ctx.lineTo(12, 10);
+  ctx.closePath();
+  ctx.fill();
+
+  return ctx.getImageData(0, 0, size, size);
+}
+
 const CLICK_PRIORITY_MAP_LAYERS: Array<{ mapLayerId: string; layerId: LayerId }> = [
   { mapLayerId: 'layer-council-car-parks-circle', layerId: 'council-car-parks' },
   { mapLayerId: 'layer-private-car-parks-circle', layerId: 'private-car-parks' },
+  { mapLayerId: 'layer-ev-chargers-circle', layerId: 'ev-chargers' },
   { mapLayerId: 'layer-park-and-ride-circle', layerId: 'park-and-ride' },
   { mapLayerId: 'layer-parking-meters-circle', layerId: 'parking-meters' },
   { mapLayerId: 'layer-city-centre-on-street-all-circle', layerId: 'city-centre-on-street-all' },
@@ -127,7 +157,7 @@ export function ParkingMap({
     map.addControl(
       new maplibregl.AttributionControl({
         compact: true,
-        customAttribution: 'Glasgow City Council (OGL v3)',
+        customAttribution: 'Glasgow City Council (OGL v3) · Open Charge Map (CC BY 4.0)',
       }),
       'bottom-right',
     );
@@ -265,7 +295,7 @@ export function ParkingMap({
         source: 'src-park-and-ride',
         paint: {
           'circle-radius': 10,
-          'circle-color': '#0f766e',
+          'circle-color': '#be185d',
           'circle-stroke-color': '#ffffff',
           'circle-stroke-width': 2.5,
         },
@@ -282,6 +312,52 @@ export function ParkingMap({
         },
         paint: { 'text-color': '#ffffff' },
       });
+
+      // 5b. Public EV Charging Stations (Open Charge Map: forecourts, supermarkets, car parks & on-street)
+      const zapIcon = createZapIconImageData();
+      if (zapIcon && !map.hasImage('ev-zap-icon')) {
+        map.addImage('ev-zap-icon', zapIcon, { pixelRatio: 2 });
+      }
+
+      map.addSource('src-ev-chargers', { type: 'geojson', data: EMPTY_FC });
+      map.addLayer({
+        id: 'layer-ev-chargers-circle',
+        type: 'circle',
+        source: 'src-ev-chargers',
+        paint: {
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 4.5, 13, 7.5, 16, 10],
+          'circle-color': [
+            'case',
+            ['==', ['get', 'isOperational'], false],
+            '#94a3b8',
+            [
+              'match',
+              ['get', 'powerTier'],
+              'ultra-rapid',
+              '#064e3b', // Deep forest green (100kW+)
+              'rapid',
+              '#16a34a', // Vivid mid green (43-99kW)
+              '#4ade80', // Bright light green (Fast/Slow/Unknown)
+            ],
+          ],
+          'circle-stroke-color': '#ffffff',
+          'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 10, 1, 13, 2, 16, 2.5],
+        },
+      });
+      if (map.hasImage('ev-zap-icon')) {
+        map.addLayer({
+          id: 'layer-ev-chargers-label',
+          type: 'symbol',
+          source: 'src-ev-chargers',
+          minzoom: 12,
+          layout: {
+            'icon-image': 'ev-zap-icon',
+            'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.5, 13.5, 0.65, 16, 0.82],
+            'icon-allow-overlap': true,
+            'icon-ignore-placement': true,
+          },
+        });
+      }
 
       // 6. Private & Other Car Parks
       map.addSource('src-private-car-parks', { type: 'geojson', data: EMPTY_FC });
@@ -378,6 +454,8 @@ export function ParkingMap({
               5,
               'city-centre-on-street-all',
               5,
+              'ev-chargers',
+              11,
               'park-and-ride',
               16,
               17,
@@ -390,6 +468,8 @@ export function ParkingMap({
               7,
               'city-centre-on-street-all',
               5,
+              'ev-chargers',
+              13,
               'park-and-ride',
               16,
               17,
@@ -402,6 +482,8 @@ export function ParkingMap({
               9.5,
               'city-centre-on-street-all',
               7.25,
+              'ev-chargers',
+              15,
               'park-and-ride',
               16,
               17,
@@ -414,6 +496,8 @@ export function ParkingMap({
               11.5,
               'city-centre-on-street-all',
               9.75,
+              'ev-chargers',
+              16,
               'park-and-ride',
               16,
               17,
@@ -426,6 +510,8 @@ export function ParkingMap({
               11.5,
               'city-centre-on-street-all',
               11.25,
+              'ev-chargers',
+              16,
               'park-and-ride',
               16,
               17,

@@ -53,7 +53,16 @@ const LAYERS = [
     url: 'https://services2.arcgis.com/Ne8d9gKn5SJ3eAaw/arcgis/rest/services/Park_and_Ride/FeatureServer/3',
     maxRecordCount: 2000,
   },
+  {
+    id: 'ev-chargers',
+    file: 'ev-chargers.geojson',
+    provider: 'ocm',
+  },
 ];
+
+const OCM_GLASGOW_BBOX = '(56.04,-4.65),(55.68,-3.85)';
+const OCM_EXCLUDED_USAGE_IDS = new Set([2, 3]);
+const OCM_EXCLUDED_STATUS_IDS = new Set([200]);
 
 const MAX_PAGES = 15;
 const REQUEST_TIMEOUT_MS = 25_000;
@@ -73,7 +82,146 @@ function formatError(err) {
   return err.message;
 }
 
+function cleanStr(val) {
+  if (typeof val !== 'string') return null;
+  const trimmed = val.replace(/\s+/g, ' ').trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+function getPowerTier(maxPowerKw) {
+  if (maxPowerKw === null || !Number.isFinite(maxPowerKw) || maxPowerKw <= 0) return 'unknown';
+  if (maxPowerKw >= 100) return 'ultra-rapid';
+  if (maxPowerKw >= 43) return 'rapid';
+  if (maxPowerKw >= 7) return 'fast';
+  return 'slow';
+}
+
+async function fetchOcmDirect() {
+  const apiKey = process.env.OCM_API_KEY?.trim();
+  if (!apiKey) {
+    throw new Error('OCM_API_KEY not set');
+  }
+
+  const params = new URLSearchParams({
+    output: 'json',
+    countrycode: 'GB',
+    boundingbox: OCM_GLASGOW_BBOX,
+    maxresults: '1000',
+    compact: 'false',
+    verbose: 'false',
+  });
+
+  const res = await fetch(`https://api.openchargemap.io/v3/poi/?${params.toString()}`, {
+    headers: {
+      Accept: 'application/json',
+      'X-API-Key': apiKey,
+      'User-Agent': 'GlasgowParkingMapSnapshotBot/1.0',
+    },
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+  if (!res.ok) {
+    throw new Error(`Open Charge Map HTTP ${res.status}`);
+  }
+  const pois = await res.json();
+  if (!Array.isArray(pois)) {
+    throw new Error('Invalid Open Charge Map payload');
+  }
+
+  const features = [];
+  for (const poi of pois) {
+    const addr = poi.AddressInfo;
+    if (!addr || typeof addr.Latitude !== 'number' || typeof addr.Longitude !== 'number') continue;
+    const usageId = poi.UsageType?.ID ?? poi.UsageTypeID ?? null;
+    if (usageId !== null && OCM_EXCLUDED_USAGE_IDS.has(usageId)) continue;
+    const statusId = poi.StatusType?.ID ?? poi.StatusTypeID ?? null;
+    if (statusId !== null && OCM_EXCLUDED_STATUS_IDS.has(statusId)) continue;
+
+    const rawConnections = Array.isArray(poi.Connections) ? poi.Connections : [];
+    const groupedConnectors = new Map();
+    for (const c of rawConnections) {
+      const type = cleanStr(c.ConnectionType?.Title) ?? 'Standard Connector';
+      const powerKw =
+        typeof c.PowerKW === 'number' && Number.isFinite(c.PowerKW) && c.PowerKW > 0
+          ? Math.round(c.PowerKW * 10) / 10
+          : null;
+      const quantity =
+        typeof c.Quantity === 'number' && Number.isFinite(c.Quantity) && c.Quantity > 0
+          ? c.Quantity
+          : 1;
+      const currentType = cleanStr(c.CurrentType?.Title);
+      const groupKey = `${type}|${powerKw ?? ''}|${currentType ?? ''}`;
+      const existing = groupedConnectors.get(groupKey);
+      if (existing) {
+        existing.quantity += quantity;
+      } else {
+        groupedConnectors.set(groupKey, { type, powerKw, quantity, currentType });
+      }
+    }
+    const connectors = Array.from(groupedConnectors.values()).sort(
+      (a, b) => (b.powerKw ?? 0) - (a.powerKw ?? 0),
+    );
+
+    const maxPowerKw = connectors.reduce(
+      (max, c) => (c.powerKw !== null && (max === null || c.powerKw > max) ? c.powerKw : max),
+      null,
+    );
+    const sumQuantity = connectors.reduce((sum, c) => sum + (c.quantity ?? 1), 0);
+    const numberOfPoints =
+      typeof poi.NumberOfPoints === 'number' && poi.NumberOfPoints > 0
+        ? poi.NumberOfPoints
+        : sumQuantity > 0
+          ? sumQuantity
+          : null;
+    const connectorsSummary =
+      connectors.length > 0
+        ? connectors
+            .map((c) => `${c.quantity ? `${c.quantity}× ` : ''}${c.type}${c.powerKw !== null ? ` (${c.powerKw} kW)` : ''}`)
+            .join(', ')
+        : null;
+    const addressParts = [
+      cleanStr(addr.AddressLine1),
+      cleanStr(addr.AddressLine2),
+      cleanStr(addr.Town),
+    ].filter(Boolean);
+    const ocmId = typeof poi.ID === 'number' ? poi.ID : null;
+
+    features.push({
+      type: 'Feature',
+      id: ocmId ?? undefined,
+      geometry: { type: 'Point', coordinates: [addr.Longitude, addr.Latitude] },
+      properties: {
+        ocmId,
+        name: cleanStr(addr.Title) ?? cleanStr(addr.AddressLine1) ?? 'EV Charging Station',
+        address: addressParts.length > 0 ? addressParts.join(', ') : null,
+        postcode: cleanStr(addr.Postcode),
+        operator: cleanStr(poi.OperatorInfo?.Title),
+        usageType: cleanStr(poi.UsageType?.Title),
+        usageCost: cleanStr(poi.UsageCost),
+        status: cleanStr(poi.StatusType?.Title),
+        isOperational: poi.StatusType?.IsOperational !== false,
+        numberOfPoints,
+        maxPowerKw,
+        powerTier: getPowerTier(maxPowerKw),
+        connectorsSummary,
+        connectorsJson: connectors.length > 0 ? JSON.stringify(connectors) : null,
+        accessComments: cleanStr(addr.AccessComments),
+        infoUrl: ocmId ? `https://openchargemap.org/site/poi/details/${ocmId}` : null,
+        operatorUrl: cleanStr(poi.OperatorInfo?.WebsiteURL),
+        lastVerified: cleanStr(poi.DateLastVerified),
+      },
+    });
+  }
+
+  if (features.length === 0) {
+    throw new Error('Empty Open Charge Map FeatureCollection');
+  }
+  return { type: 'FeatureCollection', features };
+}
+
 async function fetchLayerDirect(layer) {
+  if (layer.provider === 'ocm') {
+    return fetchOcmDirect();
+  }
   const allFeatures = [];
   let offset = 0;
 

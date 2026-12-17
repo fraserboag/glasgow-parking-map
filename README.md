@@ -24,7 +24,7 @@ npm run preview
 This repository includes production Vercel configuration out of the box:
 
 - **[`vercel.json`](./vercel.json):** Security headers (`CSP`, `X-Content-Type-Options`, `Permissions-Policy`) and immutable asset caching.
-- **[`api/parking-layer.ts`](./api/parking-layer.ts):** Allowlisted, 1-hour CDN edge-cached proxy (`s-maxage=3600, stale-while-revalidate=86400`) that handles ArcGIS pagination server-side so traffic spikes never overload Glasgow City Council's GIS servers.
+- **[`api/parking-layer.ts`](./api/parking-layer.ts):** Allowlisted, 24-hour CDN edge-cached proxy (`s-maxage=86400, stale-while-revalidate=604800`) that handles ArcGIS pagination and Open Charge Map (`ev-chargers`) server-side so traffic spikes never overload upstream servers and `OCM_API_KEY` stays secret.
 - **[`api/geocode.ts`](./api/geocode.ts):** 24-hour CDN edge-cached Glasgow geocoding proxy (`s-maxage=86400, stale-while-revalidate=604800`) using Photon with Nominatim fallback so high traffic never hits public Nominatim rate limits.
 - **Bundled Fallback Snapshots (`public/data/fallback/`):** Core layers seamlessly fall back to local snapshots if an upstream council server is temporarily down.
 - **Vendor Chunk Splitting:** `vite.config.ts` splits `maplibre-gl`, `react`, and `lucide-react` into separate long-term-cached bundles.
@@ -38,6 +38,7 @@ This repository includes production Vercel configuration out of the box:
   - **Private & Other Car Parks** (17 private multi-storey car parks & NHS sites with total, disabled, and EV bay counts, deduplicated against council sites)
   - **Parking Meters & Zones** (921 pay & display machines including their Controlled/Restricted Parking Zone name)
   - **Park & Ride Sites** (10 current rail & subway Park & Ride locations)
+  - **EV Charging Stations** (city-wide public EV chargers at petrol stations, supermarkets, car parks & on-street bays via Open Charge Map, colour-coded by charging speed)
   - **Low Emission Zone (LEZ)** (official Glasgow City Centre LEZ boundary)
   - **City Centre On-Street Spaces** (3,273 spaces, lazy-loaded with automatic ArcGIS `resultOffset` pagination)
 - **Rich Inspection Panel:** Clean, human-readable labels (no raw uppercase GIS field names), capacity summaries, direct Google Maps directions, and official `glasgow.gov.uk` links.
@@ -94,4 +95,5 @@ The codebase is ready for Glasgow City Council's **DATEX II / Traffic & Parking 
 ## Attribution & Licence
 
 Contains Glasgow City Council public sector information licensed under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).  
+EV charging station data provided by [Open Charge Map](https://openchargemap.org/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).  
 Basemap tiles © OpenStreetMap contributors, © CARTO. Geocoding powered by OpenStreetMap Nominatim.

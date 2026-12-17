@@ -10,6 +10,7 @@ describe('urlState share helpers', () => {
     expect(inferLayerIdFromFeatureId('meter-105')).toBe('parking-meters');
     expect(inferLayerIdFromFeatureId('cc-space-301')).toBe('city-centre-on-street-all');
     expect(inferLayerIdFromFeatureId('pnr-4')).toBe('park-and-ride');
+    expect(inferLayerIdFromFeatureId('ev-12345')).toBe('ev-chargers');
     expect(inferLayerIdFromFeatureId('lez-1')).toBe('lez-zone');
     expect(inferLayerIdFromFeatureId('unknown-1')).toBeNull();
   });

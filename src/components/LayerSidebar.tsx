@@ -5,6 +5,7 @@ import {
   Layers,
   Loader2,
   X,
+  Zap,
 } from 'lucide-react';
 import { CATEGORY_LABELS, PARKING_LAYERS } from '../config/layers';
 import { GLASGOW_LANDMARKS } from '../config/landmarks';
@@ -22,7 +23,7 @@ interface LayerSidebarProps {
   onOpenGuide: () => void;
 }
 
-const CATEGORY_ORDER: LayerCategory[] = ['car-parks', 'on-street', 'zones', 'ev-transit'];
+const CATEGORY_ORDER: LayerCategory[] = ['car-parks', 'on-street', 'other'];
 
 function LegendSwatch({ layer }: { layer: LayerConfig }) {
   if (layer.geometryType === 'polygon') {
@@ -46,6 +47,18 @@ function LegendSwatch({ layer }: { layer: LayerConfig }) {
       />
     );
   }
+  if (layer.id === 'ev-chargers') {
+    return (
+      <span
+        className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 border-white text-white shadow-sm ring-1 ring-slate-900/10"
+        style={{ backgroundColor: layer.color }}
+        aria-hidden="true"
+      >
+        <Zap className="h-2.5 w-2.5 fill-current" />
+      </span>
+    );
+  }
+
   const badgeChar = layer.category === 'car-parks' ? 'P' : '';
 
   return (
@@ -222,54 +235,64 @@ export function LayerSidebar({
                                 )}
                               </div>
                             )}
+                            {layer.id === 'ev-chargers' && checked && (
+                              <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[10px] text-slate-500">
+                                <span className="inline-flex items-center gap-1">
+                                  <span className="h-2.5 w-2.5 rounded-full bg-[#064e3b]" />
+                                  100kW+
+                                </span>
+                                <span className="inline-flex items-center gap-1">
+                                  <span className="h-2.5 w-2.5 rounded-full bg-[#16a34a]" />
+                                  43–99kW
+                                </span>
+                                <span className="inline-flex items-center gap-1">
+                                  <span className="h-2.5 w-2.5 rounded-full bg-[#4ade80]" />
+                                  Fast/Slow
+                                </span>
+                              </div>
+                            )}
                           </div>
                         </label>
                       </div>
                     );
                   })}
+
+                  {category === 'other' && (
+                    <div
+                      className={`rounded-xl border p-2.5 transition ${
+                        showLandmarks
+                          ? 'border-slate-200 bg-white shadow-xs'
+                          : 'border-transparent bg-slate-50/70 hover:bg-slate-100/70'
+                      }`}
+                    >
+                      <label className="flex cursor-pointer items-start gap-2.5">
+                        <input
+                          type="checkbox"
+                          checked={showLandmarks}
+                          onChange={onToggleLandmarks}
+                          className="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 border-white bg-slate-700 shadow-sm ring-1 ring-slate-900/10"
+                              aria-hidden="true"
+                            />
+                            <span className="truncate text-xs font-semibold text-slate-800">
+                              City Landmarks
+                            </span>
+                          </div>
+                          <div className="mt-1 text-[10px] text-slate-400">
+                            {GLASGOW_LANDMARKS.length} landmarks
+                          </div>
+                        </div>
+                      </label>
+                    </div>
+                  )}
                 </div>
               </section>
             );
           })}
-
-          {/* Map Reference section (standalone non-ArcGIS orientation overlays) */}
-          <section>
-            <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              Map Reference
-            </h2>
-            <div className="space-y-2">
-              <div
-                className={`rounded-xl border p-2.5 transition ${
-                  showLandmarks
-                    ? 'border-slate-200 bg-white shadow-xs'
-                    : 'border-transparent bg-slate-50/70 hover:bg-slate-100/70'
-                }`}
-              >
-                <label className="flex cursor-pointer items-start gap-2.5">
-                  <input
-                    type="checkbox"
-                    checked={showLandmarks}
-                    onChange={onToggleLandmarks}
-                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 border-white bg-slate-700 shadow-sm ring-1 ring-slate-900/10"
-                        aria-hidden="true"
-                      />
-                      <span className="truncate text-xs font-semibold text-slate-800">
-                        City Landmarks
-                      </span>
-                    </div>
-                    <div className="mt-1 text-[10px] text-slate-400">
-                      {GLASGOW_LANDMARKS.length} landmarks
-                    </div>
-                  </div>
-                </label>
-              </div>
-            </div>
-          </section>
         </div>
 
         {/* Footer & Open Government Licence Attribution */}
@@ -287,7 +310,16 @@ export function LayerSidebar({
             .
           </p>
           <p className="mt-1 text-slate-400">
-            Basemap © OpenStreetMap contributors, © CARTO ·{' '}
+            EV chargers via{' '}
+            <a
+              href="https://openchargemap.org/"
+              target="_blank"
+              rel="noreferrer"
+              className="underline transition hover:text-slate-600"
+            >
+              Open Charge Map
+            </a>{' '}
+            (CC BY 4.0) · Basemap © OpenStreetMap contributors, © CARTO ·{' '}
             <button
               type="button"
               onClick={onOpenGuide}

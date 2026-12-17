@@ -15,7 +15,7 @@ const FILTERS: Array<{
   { id: 'all', label: 'All', icon: SlidersHorizontal },
   { id: 'multi-storey', label: 'Multi-Storey', icon: SquareParking },
   { id: 'disabled', label: 'Blue Badge', icon: Accessibility },
-  { id: 'ev', label: 'EV Bays', icon: Zap },
+  { id: 'ev', label: 'EV Charging', icon: Zap },
   { id: 'council', label: 'Council Only', icon: Building2 },
   { id: 'outside-lez', label: 'Outside LEZ', icon: ShieldCheck },
 ];

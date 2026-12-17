@@ -82,6 +82,25 @@ describe('spatial utilities', () => {
       ],
     };
     expect(filterLayerGeoJson('city-centre-on-street-all', onStreetSpaces, 'council', SQUARE_LEZ).features).toHaveLength(1);
+
+    const evChargers: FeatureCollection = {
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [-4.25, 55.86] }, // inside LEZ
+          properties: { ocmId: 1001, name: 'City Centre On-Street EV', powerTier: 'fast' },
+        },
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [-4.32, 55.88] }, // outside LEZ
+          properties: { ocmId: 1002, name: 'Petrol Forecourt Ultra-Rapid', powerTier: 'ultra-rapid' },
+        },
+      ],
+    };
+    expect(filterLayerGeoJson('ev-chargers', evChargers, 'ev', SQUARE_LEZ).features).toHaveLength(2);
+    expect(filterLayerGeoJson('ev-chargers', evChargers, 'outside-lez', SQUARE_LEZ).features).toHaveLength(1);
+    expect(filterLayerGeoJson('ev-chargers', evChargers, 'multi-storey', SQUARE_LEZ).features).toHaveLength(0);
   });
 
   it('reconciles overlapping council multi-storey car parks without duplicates', () => {

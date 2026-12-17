@@ -187,6 +187,10 @@ export function App() {
       } else if (filter === 'multi-storey') {
         ensureLayerVisible('council-car-parks');
         ensureLayerVisible('private-car-parks');
+      } else if (filter === 'ev') {
+        ensureLayerVisible('ev-chargers');
+        ensureLayerVisible('council-car-parks');
+        ensureLayerVisible('private-car-parks');
       }
     },
     [ensureLayerVisible],
