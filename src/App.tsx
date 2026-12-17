@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { HelpCircle, Layers } from 'lucide-react';
+import { Layers } from 'lucide-react';
 import { FeatureDetailPanel } from './components/FeatureDetailPanel';
 import { LayerSidebar } from './components/LayerSidebar';
 import { NearestCarParksCard } from './components/NearestCarParksCard';
@@ -315,29 +315,18 @@ export function App() {
         <div className="pointer-events-none absolute left-3 right-14 top-3 z-20 flex flex-col gap-2 sm:left-4 sm:top-4">
           <div className="flex items-start gap-2">
             {!isSidebarOpen && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setIsSidebarOpen(true)}
-                  aria-label="Open map layers"
-                  className="pointer-events-auto flex h-10 shrink-0 items-center gap-2 rounded-xl border border-slate-200 bg-white/95 px-3 text-xs font-semibold text-slate-800 shadow-md backdrop-blur transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
-                >
-                  <Layers className="h-4 w-4 text-blue-700" />
-                  <span className="hidden sm:inline">Layers</span>
-                  <span className="rounded-full bg-blue-100 px-1.5 py-0.5 text-[10px] font-bold text-blue-800">
-                    {activeLayerCount}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsGuideOpen(true)}
-                  aria-label="Open Glasgow Parking Guide and FAQ"
-                  title="Parking Guide & FAQ"
-                  className="pointer-events-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white/95 text-slate-700 shadow-md backdrop-blur transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
-                >
-                  <HelpCircle className="h-4 w-4" />
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={() => setIsSidebarOpen(true)}
+                aria-label="Open map layers"
+                className="pointer-events-auto flex h-10 shrink-0 items-center gap-2 rounded-xl border border-slate-200 bg-white/95 px-3 text-xs font-semibold text-slate-800 shadow-md backdrop-blur transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+              >
+                <Layers className="h-4 w-4 text-blue-700" />
+                <span className="hidden sm:inline">Layers</span>
+                <span className="rounded-full bg-blue-100 px-1.5 py-0.5 text-[10px] font-bold text-blue-800">
+                  {activeLayerCount}
+                </span>
+              </button>
             )}
 
             <div className="pointer-events-auto min-w-0 flex-1 max-w-md">
