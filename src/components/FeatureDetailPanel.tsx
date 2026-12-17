@@ -23,6 +23,7 @@ import type { CarPark, ParkingFeature } from '../types/parking';
 
 interface FeatureDetailPanelProps {
   feature: ParkingFeature | null;
+  getShareUrl?: (feature: ParkingFeature) => string;
   onClose: () => void;
 }
 
@@ -99,7 +100,11 @@ function LiveAvailabilityCard({ carPark }: { carPark: CarPark }) {
   );
 }
 
-export function FeatureDetailPanel({ feature, onClose }: FeatureDetailPanelProps) {
+export function FeatureDetailPanel({
+  feature,
+  getShareUrl,
+  onClose,
+}: FeatureDetailPanelProps) {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -118,7 +123,8 @@ export function FeatureDetailPanel({ feature, onClose }: FeatureDetailPanelProps
 
   const handleCopyLink = async () => {
     try {
-      await navigator.clipboard.writeText(window.location.href);
+      const url = getShareUrl ? getShareUrl(feature) : window.location.href;
+      await navigator.clipboard.writeText(url);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -130,7 +136,7 @@ export function FeatureDetailPanel({ feature, onClose }: FeatureDetailPanelProps
     <div
       role="dialog"
       aria-label={feature.name}
-      className="fixed inset-x-3 bottom-3 z-30 max-h-[65vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl sm:left-auto sm:right-4 sm:bottom-6 sm:w-96"
+      className="absolute inset-x-3 bottom-3 z-30 max-h-[65vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl ring-1 ring-slate-900/5 sm:left-auto sm:right-4 sm:bottom-6 sm:w-96 sm:max-w-[calc(100%-2rem)]"
     >
       {/* Top accent bar */}
       <div className="h-1.5 w-full" style={{ backgroundColor: accentColor }} />
@@ -149,18 +155,24 @@ export function FeatureDetailPanel({ feature, onClose }: FeatureDetailPanelProps
               {feature.name}
             </h2>
           </div>
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
               onClick={handleCopyLink}
               title="Copy shareable link"
               aria-label="Copy shareable link"
-              className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-blue-700"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 shadow-xs transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
             >
               {copied ? (
-                <Check className="h-4 w-4 text-emerald-600" />
+                <>
+                  <Check className="h-3.5 w-3.5 text-emerald-600" />
+                  <span className="text-emerald-700">Copied</span>
+                </>
               ) : (
-                <Link2 className="h-4 w-4" />
+                <>
+                  <Link2 className="h-3.5 w-3.5" />
+                  <span>Share</span>
+                </>
               )}
             </button>
             <button

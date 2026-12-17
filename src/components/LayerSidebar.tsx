@@ -4,7 +4,6 @@ import {
   Database,
   Layers,
   Loader2,
-  RefreshCw,
   X,
 } from 'lucide-react';
 import { CATEGORY_LABELS, PARKING_LAYERS } from '../config/layers';
@@ -15,10 +14,8 @@ interface LayerSidebarProps {
   onClose: () => void;
   visibility: Record<LayerId, boolean>;
   loadStates: Record<LayerId, LayerLoadState>;
-  isLiveEnabled: boolean;
   onToggleLayer: (id: LayerId) => void;
   onRetryLayer: (id: LayerId) => void;
-  onRefreshAll: () => void;
 }
 
 const CATEGORY_ORDER: LayerCategory[] = ['car-parks', 'on-street', 'zones', 'ev-transit'];
@@ -63,10 +60,8 @@ export function LayerSidebar({
   onClose,
   visibility,
   loadStates,
-  isLiveEnabled,
   onToggleLayer,
   onRetryLayer,
-  onRefreshAll,
 }: LayerSidebarProps) {
   const activeCount = Object.values(visibility).filter(Boolean).length;
 
@@ -114,41 +109,15 @@ export function LayerSidebar({
             </div>
           </div>
 
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={onRefreshAll}
-              title="Refresh active layers"
-              aria-label="Refresh active layers"
-              className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
-            >
-              <RefreshCw className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              title="Close sidebar"
-              aria-label="Close sidebar"
-              className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-
-        {/* V2 status banner */}
-        <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-4 py-2 text-[11px]">
-          <span className="font-medium text-slate-600">Availability Feed</span>
-          {isLiveEnabled ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-2 py-0.5 font-semibold text-emerald-800">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-              Live (V2)
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-200/80 px-2 py-0.5 font-medium text-slate-600">
-              Static Data (V1)
-            </span>
-          )}
+          <button
+            type="button"
+            onClick={onClose}
+            title="Close sidebar"
+            aria-label="Close sidebar"
+            className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
 
         {/* Layer groups */}
@@ -195,59 +164,60 @@ export function LayerSidebar({
                             </p>
 
                             {/* Per-layer status row */}
-                            <div className="mt-1.5 flex items-center justify-between text-[10px]">
-                              {state.status === 'loading' && (
-                                <span className="inline-flex items-center gap-1 text-blue-600">
-                                  <Loader2 className="h-3 w-3 animate-spin" />
-                                  Loading council data…
-                                </span>
-                              )}
-                              {state.status === 'loaded' && (
-                                <div className="flex w-full items-center justify-between gap-2">
-                                  <span className="text-slate-400">
-                                    {state.featureCount.toLocaleString()}{' '}
-                                    {state.featureCount === 1 ? 'feature' : 'features'}
+                            {(state.status === 'loading' ||
+                              state.status === 'error' ||
+                              (state.status === 'loaded' && (checked || state.isFallback))) && (
+                              <div className="mt-1.5 flex items-center justify-between text-[10px]">
+                                {state.status === 'loading' && (
+                                  <span className="inline-flex items-center gap-1 text-blue-600">
+                                    <Loader2 className="h-3 w-3 animate-spin" />
+                                    Loading…
                                   </span>
-                                  {state.isFallback && (
-                                    <span className="inline-flex items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 font-medium text-amber-700">
-                                      <Database className="h-2.5 w-2.5" />
-                                      Snapshot
-                                      <button
-                                        type="button"
-                                        onClick={(e) => {
-                                          e.preventDefault();
-                                          onRetryLayer(layer.id);
-                                        }}
-                                        className="ml-0.5 underline hover:text-amber-900"
-                                      >
-                                        Retry
-                                      </button>
+                                )}
+                                {state.status === 'loaded' && (
+                                  <div className="flex w-full items-center justify-between gap-2">
+                                    <span className="text-slate-400">
+                                      {state.featureCount.toLocaleString()}{' '}
+                                      {state.featureCount === 1 ? 'location' : 'locations'}
                                     </span>
-                                  )}
-                                </div>
-                              )}
-                              {state.status === 'idle' && (
-                                <span className="text-slate-400">Loads when enabled</span>
-                              )}
-                              {state.status === 'error' && (
-                                <div className="flex w-full items-center justify-between gap-2 text-red-600">
-                                  <span className="inline-flex items-center gap-1 truncate">
-                                    <AlertCircle className="h-3 w-3 shrink-0" />
-                                    {state.error || 'Unavailable'}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.preventDefault();
-                                      onRetryLayer(layer.id);
-                                    }}
-                                    className="shrink-0 font-semibold underline hover:text-red-800"
-                                  >
-                                    Retry
-                                  </button>
-                                </div>
-                              )}
-                            </div>
+                                    {state.isFallback && (
+                                      <span className="inline-flex items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 font-medium text-amber-700">
+                                        <Database className="h-2.5 w-2.5" />
+                                        Snapshot
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.preventDefault();
+                                            onRetryLayer(layer.id);
+                                          }}
+                                          className="ml-0.5 underline hover:text-amber-900"
+                                        >
+                                          Retry
+                                        </button>
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+                                {state.status === 'error' && (
+                                  <div className="flex w-full items-center justify-between gap-2 text-red-600">
+                                    <span className="inline-flex items-center gap-1 truncate">
+                                      <AlertCircle className="h-3 w-3 shrink-0" />
+                                      {state.error || 'Unavailable'}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.preventDefault();
+                                        onRetryLayer(layer.id);
+                                      }}
+                                      className="shrink-0 font-semibold underline hover:text-red-800"
+                                    >
+                                      Retry
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            )}
                           </div>
                         </label>
                       </div>

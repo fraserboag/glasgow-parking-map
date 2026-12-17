@@ -10,7 +10,14 @@ export interface UrlMapState {
   selectedId?: string;
 }
 
-const VALID_FILTERS = new Set<QuickFilterId>(['all', 'disabled', 'ev', 'council', 'outside-lez']);
+const VALID_FILTERS = new Set<QuickFilterId>([
+  'all',
+  'multi-storey',
+  'disabled',
+  'ev',
+  'council',
+  'outside-lez',
+]);
 
 export function readUrlState(): UrlMapState {
   if (typeof window === 'undefined') return {};
@@ -50,8 +57,30 @@ export function readUrlState(): UrlMapState {
   return state;
 }
 
-export function writeUrlState(state: UrlMapState): void {
-  if (typeof window === 'undefined') return;
+const FEATURE_ID_PREFIX_TO_LAYER: Array<[prefix: string, layerId: LayerId]> = [
+  ['council-', 'council-car-parks'],
+  ['mscp-', 'city-centre-mscp'],
+  ['meter-', 'parking-meters'],
+  ['bay-', 'on-street-bays'],
+  ['cc-space-', 'city-centre-on-street-all'],
+  ['pnr-', 'park-and-ride'],
+  ['lez-', 'lez-zone'],
+  ['ev-', 'ev-chargers'],
+];
+
+/**
+ * Infers the layer a serialized feature ID belongs to based on its prefix.
+ */
+export function inferLayerIdFromFeatureId(featureId: string): LayerId | null {
+  for (const [prefix, layerId] of FEATURE_ID_PREFIX_TO_LAYER) {
+    if (featureId.startsWith(prefix)) {
+      return layerId;
+    }
+  }
+  return null;
+}
+
+export function buildUrlQuery(state: UrlMapState): string {
   const params = new URLSearchParams();
 
   if (state.lat !== undefined && state.lng !== undefined) {
@@ -71,7 +100,18 @@ export function writeUrlState(state: UrlMapState): void {
     params.set('selected', state.selectedId);
   }
 
-  const query = params.toString();
+  return params.toString();
+}
+
+export function buildShareUrl(state: UrlMapState): string {
+  if (typeof window === 'undefined') return '';
+  const query = buildUrlQuery(state);
+  return `${window.location.origin}${window.location.pathname}${query ? `?${query}` : ''}`;
+}
+
+export function writeUrlState(state: UrlMapState): void {
+  if (typeof window === 'undefined') return;
+  const query = buildUrlQuery(state);
   const nextUrl = `${window.location.pathname}${query ? `?${query}` : ''}`;
   window.history.replaceState(null, '', nextUrl);
 }

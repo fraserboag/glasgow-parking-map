@@ -144,7 +144,11 @@ export async function fetchLayerGeoJson(
         );
         if (proxyRes.ok) {
           const proxyJson = (await proxyRes.json()) as FeatureCollection;
-          if (proxyJson.type === 'FeatureCollection' && Array.isArray(proxyJson.features)) {
+          if (
+            proxyJson.type === 'FeatureCollection' &&
+            Array.isArray(proxyJson.features) &&
+            (proxyJson.features.length > 0 || !layer.fallbackUrl)
+          ) {
             writeSessionCache(layer.id, proxyJson);
             return { data: proxyJson, isFallback: false };
           }
@@ -202,6 +206,10 @@ export async function fetchLayerGeoJson(
       }
 
       offset += json.features.length;
+    }
+
+    if (allFeatures.length === 0 && layer.fallbackUrl) {
+      throw new Error(`Empty GeoJSON response for ${layer.shortName}`);
     }
 
     const collection: FeatureCollection = {

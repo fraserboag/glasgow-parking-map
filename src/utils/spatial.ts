@@ -1,6 +1,7 @@
 import type { Feature, FeatureCollection, Geometry, Position } from 'geojson';
-import type { CarPark, LayerId, QuickFilterId } from '../types/parking';
+import type { CarPark, LayerId, ParkingFeature, QuickFilterId } from '../types/parking';
 import { extractFeatureCoordinates, normalizeFeature } from '../services/arcgisProvider';
+import { inferLayerIdFromFeatureId } from './urlState';
 
 const EARTH_RADIUS_M = 6_371_000;
 
@@ -52,6 +53,19 @@ function pointInPolygonCoords(point: [number, number], rings: Position[][]): boo
 }
 
 /**
+ * Returns true if the FeatureCollection contains at least one Polygon or MultiPolygon feature.
+ */
+export function hasPolygonFeatures(fc?: FeatureCollection): boolean {
+  if (!fc || fc.features.length === 0) return false;
+  return fc.features.some(
+    (feat) =>
+      feat.geometry !== null &&
+      feat.geometry !== undefined &&
+      (feat.geometry.type === 'Polygon' || feat.geometry.type === 'MultiPolygon'),
+  );
+}
+
+/**
  * Checks whether a [lng, lat] coordinate lies inside any Polygon/MultiPolygon
  * of a GeoJSON FeatureCollection (used for the "Outside LEZ" filter).
  */
@@ -98,6 +112,16 @@ export function filterLayerGeoJson(
   const matches = (feat: Feature<Geometry>): boolean => {
     const props = (feat.properties ?? {}) as Record<string, unknown>;
 
+    if (filter === 'multi-storey') {
+      if (layerId === 'city-centre-mscp') return true;
+      if (layerId === 'council-car-parks') {
+        const worktext = String(props.WORKTEXT ?? '').toLowerCase();
+        return worktext.includes('multi storey') || worktext.includes('multi-storey');
+      }
+      if (layerId === 'lez-zone') return true;
+      return false;
+    }
+
     if (filter === 'disabled') {
       if (layerId === 'city-centre-mscp') return toNumber(props.Disabled) > 0;
       if (layerId === 'on-street-bays') {
@@ -132,8 +156,9 @@ export function filterLayerGeoJson(
 
     if (filter === 'outside-lez') {
       if (layerId === 'lez-zone') return true;
+      if (!hasPolygonFeatures(lezFc)) return false;
       const coords = extractFeatureCoordinates(feat.geometry);
-      if (!coords) return true;
+      if (!coords) return false;
       return !isPointInsidePolygons(coords, lezFc);
     }
 
@@ -149,7 +174,8 @@ export function filterLayerGeoJson(
 export interface NearestCarParkItem {
   carPark: CarPark;
   distanceMeters: number;
-  insideLez: boolean;
+  /** `true` if inside LEZ, `false` if confirmed outside LEZ, `null` if LEZ boundary is unavailable. */
+  insideLez: boolean | null;
 }
 
 /**
@@ -162,6 +188,7 @@ export function getCarParkList(
   referencePoint: [number, number] | null,
 ): NearestCarParkItem[] {
   const lezFc = layerData['lez-zone'];
+  const hasLezBoundary = hasPolygonFeatures(lezFc);
   const items: NearestCarParkItem[] = [];
   const seenKeys = new Set<string>();
 
@@ -184,7 +211,8 @@ export function getCarParkList(
       if (seenKeys.has(normalized.normalizedMatchKey)) continue;
       seenKeys.add(normalized.normalizedMatchKey);
 
-      const insideLez = coords ? isPointInsidePolygons(coords, lezFc) : false;
+      const insideLez =
+        hasLezBoundary && coords ? isPointInsidePolygons(coords, lezFc) : null;
       const distanceMeters =
         coords && referencePoint ? haversineMeters(referencePoint, coords) : Number.POSITIVE_INFINITY;
 
@@ -203,4 +231,38 @@ export function getCarParkList(
   }
 
   return items;
+}
+
+/**
+ * Finds any normalized parking feature by its serialized ID across all loaded layers.
+ * Uses the ID prefix to check the target layer first, avoiding unnecessary scans.
+ */
+export function findFeatureById(
+  layerData: Partial<Record<LayerId, FeatureCollection>>,
+  featureId: string,
+): ParkingFeature | null {
+  const inferredLayer = inferLayerIdFromFeatureId(featureId);
+  const loadedLayers = Object.keys(layerData) as LayerId[];
+  const searchOrder: LayerId[] = inferredLayer
+    ? [inferredLayer, ...loadedLayers.filter((id) => id !== inferredLayer)]
+    : loadedLayers;
+
+  for (const layerId of searchOrder) {
+    const fc = layerData[layerId];
+    if (!fc) continue;
+
+    for (const feat of fc.features) {
+      const coords = extractFeatureCoordinates(feat.geometry);
+      const normalized = normalizeFeature(
+        layerId,
+        (feat.properties ?? {}) as Record<string, unknown>,
+        coords,
+      );
+      if (normalized.id === featureId) {
+        return normalized;
+      }
+    }
+  }
+
+  return null;
 }

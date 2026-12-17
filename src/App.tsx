@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Layers, Link2, List } from 'lucide-react';
-import { CarParkListModal } from './components/CarParkListModal';
+import { Layers } from 'lucide-react';
 import { FeatureDetailPanel } from './components/FeatureDetailPanel';
 import { LayerSidebar } from './components/LayerSidebar';
 import { NearestCarParksCard } from './components/NearestCarParksCard';
@@ -10,8 +9,13 @@ import { SearchBar } from './components/SearchBar';
 import { GLASGOW_CENTER, GLASGOW_DEFAULT_ZOOM } from './config/layers';
 import { useParkingLayers } from './hooks/useParkingLayers';
 import type { CarPark, GeocodeResult, LayerId, ParkingFeature, QuickFilterId } from './types/parking';
-import { getCarParkList } from './utils/spatial';
-import { readUrlState, writeUrlState } from './utils/urlState';
+import { findFeatureById, getCarParkList } from './utils/spatial';
+import {
+  buildShareUrl,
+  inferLayerIdFromFeatureId,
+  readUrlState,
+  writeUrlState,
+} from './utils/urlState';
 
 export function App() {
   const initialUrlState = useRef(readUrlState()).current;
@@ -21,11 +25,9 @@ export function App() {
     layerData,
     loadStates,
     liveByMatchKey,
-    isLiveEnabled,
     toggleLayer,
     ensureLayerVisible,
     retryLayer,
-    refreshVisibleLayers,
   } = useParkingLayers(initialUrlState.layers);
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(() =>
@@ -35,8 +37,6 @@ export function App() {
     initialUrlState.filter ?? 'all',
   );
   const [selectedFeature, setSelectedFeature] = useState<ParkingFeature | null>(null);
-  const [isListOpen, setIsListOpen] = useState(false);
-  const [copiedUrl, setCopiedUrl] = useState(false);
 
   const [viewport, setViewport] = useState({
     lng: initialUrlState.lng ?? GLASGOW_CENTER[0],
@@ -61,43 +61,83 @@ export function App() {
   const [locateError, setLocateError] = useState<string | null>(null);
   const restoredSelectedRef = useRef(false);
 
-  // Build deduplicated car park list (used by both Nearest Car Parks card & Accessible List View)
+  // Build deduplicated car park list (used by Nearest Car Parks card)
   const carParkItems = useMemo(
     () => getCarParkList(layerData, activeFilter, referencePoint?.coords ?? null),
     [activeFilter, layerData, referencePoint],
   );
 
-  // Restore ?selected=<id> from URL once car park data has loaded
+  // Ensure the layer for a deep-linked ?selected=<id> feature is enabled and loaded
+  useEffect(() => {
+    if (!initialUrlState.selectedId) return;
+    const inferredLayer = inferLayerIdFromFeatureId(initialUrlState.selectedId);
+    if (inferredLayer) {
+      ensureLayerVisible(inferredLayer);
+    }
+  }, [ensureLayerVisible, initialUrlState.selectedId]);
+
+  // Restore ?selected=<id> from URL once its layer data has loaded, and fly directly to it
   useEffect(() => {
     if (restoredSelectedRef.current || !initialUrlState.selectedId) return;
-    const match = carParkItems.find((item) => item.carPark.id === initialUrlState.selectedId);
-    if (match) {
+
+    const matched = findFeatureById(layerData, initialUrlState.selectedId);
+    if (matched) {
       restoredSelectedRef.current = true;
-      const liveStatus =
-        liveByMatchKey.get(match.carPark.id) ??
-        liveByMatchKey.get(match.carPark.normalizedMatchKey);
-      setSelectedFeature(liveStatus ? { ...match.carPark, liveStatus } : match.carPark);
+      const featureWithLive =
+        matched.kind === 'car_park'
+          ? (() => {
+              const liveStatus =
+                liveByMatchKey.get(matched.id) ??
+                liveByMatchKey.get(matched.normalizedMatchKey);
+              return liveStatus ? { ...matched, liveStatus } : matched;
+            })()
+          : matched;
+
+      setSelectedFeature(featureWithLive);
+      if (featureWithLive.coordinates) {
+        setFlyToTarget({
+          lng: featureWithLive.coordinates[0],
+          lat: featureWithLive.coordinates[1],
+          zoom: featureWithLive.kind === 'parking_zone' ? 13.5 : 16,
+        });
+      }
+      return;
     }
-  }, [carParkItems, initialUrlState.selectedId, liveByMatchKey]);
+
+    const inferredLayer = inferLayerIdFromFeatureId(initialUrlState.selectedId);
+    if (
+      inferredLayer &&
+      (loadStates[inferredLayer].status === 'loaded' ||
+        loadStates[inferredLayer].status === 'error')
+    ) {
+      restoredSelectedRef.current = true;
+    }
+  }, [initialUrlState.selectedId, layerData, liveByMatchKey, loadStates]);
 
   // Sync map state to shareable URL query parameters
   useEffect(() => {
     const activeLayers = (Object.keys(visibility) as LayerId[]).filter((id) => visibility[id]);
+    const pendingSelectedId =
+      !restoredSelectedRef.current && initialUrlState.selectedId
+        ? initialUrlState.selectedId
+        : undefined;
     writeUrlState({
       lat: viewport.lat,
       lng: viewport.lng,
       zoom: viewport.zoom,
       layers: activeLayers,
       filter: activeFilter,
-      selectedId: selectedFeature?.id,
+      selectedId: selectedFeature?.id ?? pendingSelectedId,
     });
-  }, [activeFilter, selectedFeature?.id, viewport, visibility]);
+  }, [activeFilter, initialUrlState.selectedId, selectedFeature?.id, viewport, visibility]);
 
   const handleSelectFilter = useCallback(
     (filter: QuickFilterId) => {
       setActiveFilter(filter);
       if (filter === 'outside-lez') {
         ensureLayerVisible('lez-zone');
+      } else if (filter === 'multi-storey') {
+        ensureLayerVisible('city-centre-mscp');
       }
     },
     [ensureLayerVisible],
@@ -115,6 +155,11 @@ export function App() {
       label: result.shortName,
     });
     setShowNearestCard(true);
+  }, []);
+
+  const handleClearSearch = useCallback(() => {
+    setReferencePoint(null);
+    setShowNearestCard(false);
   }, []);
 
   const handleLocateMe = useCallback(() => {
@@ -151,8 +196,14 @@ export function App() {
     );
   }, []);
 
+  const handleSelectFeature = useCallback((feature: ParkingFeature | null) => {
+    restoredSelectedRef.current = true;
+    setSelectedFeature(feature);
+  }, []);
+
   const handleSelectCarPark = useCallback(
     (carPark: CarPark) => {
+      restoredSelectedRef.current = true;
       const liveStatus =
         liveByMatchKey.get(carPark.id) ?? liveByMatchKey.get(carPark.normalizedMatchKey);
       setSelectedFeature(liveStatus ? { ...carPark, liveStatus } : carPark);
@@ -167,15 +218,23 @@ export function App() {
     [liveByMatchKey],
   );
 
-  const handleShareView = useCallback(async () => {
-    try {
-      await navigator.clipboard.writeText(window.location.href);
-      setCopiedUrl(true);
-      window.setTimeout(() => setCopiedUrl(false), 2000);
-    } catch {
-      // Clipboard API unavailable
-    }
-  }, []);
+  const getFeatureShareUrl = useCallback(
+    (feature: ParkingFeature) => {
+      const activeLayers = (Object.keys(visibility) as LayerId[]).filter((id) => visibility[id]);
+      const shareLayers = activeLayers.includes(feature.layerId)
+        ? activeLayers
+        : [...activeLayers, feature.layerId];
+      return buildShareUrl({
+        lat: feature.coordinates ? feature.coordinates[1] : viewport.lat,
+        lng: feature.coordinates ? feature.coordinates[0] : viewport.lng,
+        zoom: feature.coordinates ? (feature.kind === 'parking_zone' ? 13.5 : 16) : viewport.zoom,
+        layers: shareLayers,
+        filter: activeFilter,
+        selectedId: feature.id,
+      });
+    },
+    [activeFilter, viewport.lat, viewport.lng, viewport.zoom, visibility],
+  );
 
   const activeLayerCount = Object.values(visibility).filter(Boolean).length;
 
@@ -186,14 +245,12 @@ export function App() {
         onClose={() => setIsSidebarOpen(false)}
         visibility={visibility}
         loadStates={loadStates}
-        isLiveEnabled={isLiveEnabled}
         onToggleLayer={toggleLayer}
         onRetryLayer={retryLayer}
-        onRefreshAll={refreshVisibleLayers}
       />
 
       <main className="relative flex-1 overflow-hidden">
-        {/* Top-left floating toolbar: Layer drawer, Search, Locate, List View, Share + Quick Filters */}
+        {/* Top-left floating toolbar: Layer drawer, Search, Locate + Quick Filters */}
         <div className="pointer-events-none absolute left-3 right-14 top-3 z-20 flex flex-col gap-2 sm:left-4 sm:top-4">
           <div className="flex items-start gap-2">
             {!isSidebarOpen && (
@@ -215,41 +272,11 @@ export function App() {
               <SearchBar
                 onSelectLocation={handleSelectLocation}
                 onLocateMe={handleLocateMe}
+                onClear={handleClearSearch}
                 isLocating={isLocating}
                 locateError={locateError}
               />
             </div>
-
-            <button
-              type="button"
-              onClick={() => setIsListOpen(true)}
-              title="Open accessible car park list view"
-              aria-label="Open car park list view"
-              className="pointer-events-auto flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white/95 px-3 text-xs font-semibold text-slate-700 shadow-md backdrop-blur transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
-            >
-              <List className="h-4 w-4" />
-              <span className="hidden md:inline">List</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleShareView}
-              title="Copy shareable link to this map view"
-              aria-label="Copy shareable map link"
-              className="pointer-events-auto flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white/95 px-3 text-xs font-semibold text-slate-700 shadow-md backdrop-blur transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
-            >
-              {copiedUrl ? (
-                <>
-                  <Check className="h-4 w-4 text-emerald-600" />
-                  <span className="hidden md:inline text-emerald-700">Copied</span>
-                </>
-              ) : (
-                <>
-                  <Link2 className="h-4 w-4" />
-                  <span className="hidden md:inline">Share</span>
-                </>
-              )}
-            </button>
           </div>
 
           <div className="pointer-events-auto">
@@ -269,9 +296,8 @@ export function App() {
           activeFilter={activeFilter}
           liveByMatchKey={liveByMatchKey}
           selectedFeature={selectedFeature}
-          onSelectFeature={setSelectedFeature}
+          onSelectFeature={handleSelectFeature}
           onViewportChange={setViewport}
-          onOpenListView={() => setIsListOpen(true)}
           flyToTarget={flyToTarget}
           userLocation={userLocation}
         />
@@ -287,15 +313,8 @@ export function App() {
 
         <FeatureDetailPanel
           feature={selectedFeature}
-          onClose={() => setSelectedFeature(null)}
-        />
-
-        <CarParkListModal
-          isOpen={isListOpen}
-          onClose={() => setIsListOpen(false)}
-          items={carParkItems}
-          hasReferencePoint={Boolean(referencePoint)}
-          onSelectCarPark={handleSelectCarPark}
+          getShareUrl={getFeatureShareUrl}
+          onClose={() => handleSelectFeature(null)}
         />
       </main>
     </div>

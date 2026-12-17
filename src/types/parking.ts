@@ -8,7 +8,7 @@ export type LayerId =
   | 'ev-chargers'
   | 'city-centre-on-street-all';
 
-export type QuickFilterId = 'all' | 'disabled' | 'ev' | 'council' | 'outside-lez';
+export type QuickFilterId = 'all' | 'multi-storey' | 'disabled' | 'ev' | 'council' | 'outside-lez';
 
 export type LayerCategory = 'car-parks' | 'on-street' | 'zones' | 'ev-transit';
 

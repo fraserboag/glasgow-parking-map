@@ -6,6 +6,7 @@ import type { GeocodeResult } from '../types/parking';
 interface SearchBarProps {
   onSelectLocation: (result: GeocodeResult) => void;
   onLocateMe: () => void;
+  onClear?: () => void;
   isLocating: boolean;
   locateError: string | null;
 }
@@ -13,6 +14,7 @@ interface SearchBarProps {
 export function SearchBar({
   onSelectLocation,
   onLocateMe,
+  onClear,
   isLocating,
   locateError,
 }: SearchBarProps) {
@@ -22,8 +24,14 @@ export function SearchBar({
   const [searchError, setSearchError] = useState<string | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const selectedQueryRef = useRef<string | null>(null);
 
   useEffect(() => {
+    if (selectedQueryRef.current !== null && query === selectedQueryRef.current) {
+      setIsSearching(false);
+      return;
+    }
+
     const trimmed = query.trim();
     if (trimmed.length < 2) {
       setResults([]);
@@ -68,16 +76,23 @@ export function SearchBar({
   return (
     <div ref={containerRef} className="relative flex items-center gap-2 w-full max-w-md">
       <div className="relative flex-1">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+        <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-slate-400" />
         <input
           type="text"
           value={query}
           onChange={(e) => {
+            selectedQueryRef.current = null;
             setQuery(e.target.value);
             setIsOpen(true);
           }}
           onFocus={() => {
             if (results.length > 0) setIsOpen(true);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && isOpen) {
+              e.stopPropagation();
+              setIsOpen(false);
+            }
           }}
           placeholder="Search Glasgow street, postcode, or landmark…"
           aria-label="Search Glasgow address or postcode"
@@ -89,9 +104,11 @@ export function SearchBar({
           <button
             type="button"
             onClick={() => {
+              selectedQueryRef.current = null;
               setQuery('');
               setResults([]);
               setIsOpen(false);
+              onClear?.();
             }}
             aria-label="Clear search"
             className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
@@ -115,6 +132,7 @@ export function SearchBar({
                     <button
                       type="button"
                       onClick={() => {
+                        selectedQueryRef.current = item.shortName;
                         onSelectLocation(item);
                         setQuery(item.shortName);
                         setIsOpen(false);

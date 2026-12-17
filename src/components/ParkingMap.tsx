@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import maplibregl from 'maplibre-gl';
-import { AlertTriangle, List } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 import type { FeatureCollection } from 'geojson';
 import {
   GLASGOW_CENTER,
@@ -28,7 +28,6 @@ interface ParkingMapProps {
   selectedFeature: ParkingFeature | null;
   onSelectFeature: (feature: ParkingFeature | null) => void;
   onViewportChange: (viewport: { lng: number; lat: number; zoom: number }) => void;
-  onOpenListView?: () => void;
   flyToTarget: { lng: number; lat: number; zoom?: number; label?: string } | null;
   userLocation: { lng: number; lat: number } | null;
 }
@@ -106,7 +105,6 @@ export function ParkingMap({
   selectedFeature,
   onSelectFeature,
   onViewportChange,
-  onOpenListView,
   flyToTarget,
   userLocation,
 }: ParkingMapProps) {
@@ -640,27 +638,41 @@ export function ParkingMap({
   // Sync selected feature highlight ring
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !isStyleReadyRef.current) return;
-    const src = map.getSource('src-selected-highlight') as maplibregl.GeoJSONSource | undefined;
-    if (!src) return;
+    if (!map) return;
 
-    if (selectedFeature?.coordinates && selectedFeature.kind !== 'parking_zone') {
-      src.setData({
-        type: 'FeatureCollection',
-        features: [
-          {
-            type: 'Feature',
-            geometry: {
-              type: 'Point',
-              coordinates: selectedFeature.coordinates,
+    const syncHighlight = () => {
+      if (!isStyleReadyRef.current) return;
+      const src = map.getSource('src-selected-highlight') as maplibregl.GeoJSONSource | undefined;
+      if (!src) return;
+
+      if (selectedFeature?.coordinates && selectedFeature.kind !== 'parking_zone') {
+        src.setData({
+          type: 'FeatureCollection',
+          features: [
+            {
+              type: 'Feature',
+              geometry: {
+                type: 'Point',
+                coordinates: selectedFeature.coordinates,
+              },
+              properties: {},
             },
-            properties: {},
-          },
-        ],
-      });
-    } else {
-      src.setData(EMPTY_FC);
+          ],
+        });
+      } else {
+        src.setData(EMPTY_FC);
+      }
+    };
+
+    if (isStyleReadyRef.current) {
+      syncHighlight();
+      return;
     }
+
+    map.once('load', syncHighlight);
+    return () => {
+      map.off('load', syncHighlight);
+    };
   }, [selectedFeature]);
 
   // Fly to search / selected target
@@ -710,20 +722,6 @@ export function ParkingMap({
             Interactive Map Unavailable
           </h2>
           <p className="mt-1.5 text-sm text-slate-600">{webglError}</p>
-          <p className="mt-1 text-xs text-slate-500">
-            You can still browse all Glasgow car parks, capacities, and directions in the
-            accessible list view.
-          </p>
-          {onOpenListView && (
-            <button
-              type="button"
-              onClick={onOpenListView}
-              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800"
-            >
-              <List className="h-4 w-4" />
-              Open Car Park List
-            </button>
-          )}
         </div>
       </div>
     );

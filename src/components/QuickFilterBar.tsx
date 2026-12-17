@@ -1,4 +1,4 @@
-import { Accessibility, Building2, ShieldCheck, SlidersHorizontal, Zap } from 'lucide-react';
+import { Accessibility, Building2, ShieldCheck, SlidersHorizontal, SquareParking, Zap } from 'lucide-react';
 import type { QuickFilterId } from '../types/parking';
 
 interface QuickFilterBarProps {
@@ -12,6 +12,7 @@ const FILTERS: Array<{
   icon: typeof SlidersHorizontal;
 }> = [
   { id: 'all', label: 'All', icon: SlidersHorizontal },
+  { id: 'multi-storey', label: 'Multi-Storey', icon: SquareParking },
   { id: 'disabled', label: 'Blue Badge', icon: Accessibility },
   { id: 'ev', label: 'EV Bays', icon: Zap },
   { id: 'council', label: 'Council Only', icon: Building2 },

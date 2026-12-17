@@ -81,10 +81,11 @@ export function useParkingLayers(initialLayers?: LayerId[]) {
     }
   }, []);
 
-  // Load all initially visible layers independently on mount
+  // Load all initially visible layers independently on mount, plus `lez-zone`
+  // so LEZ classification is available for Nearest Car Parks and filters even if the overlay is hidden.
   useEffect(() => {
     PARKING_LAYERS.forEach((layer) => {
-      if (visibility[layer.id]) {
+      if (visibility[layer.id] || layer.id === 'lez-zone') {
         void loadLayer(layer.id);
       }
     });
