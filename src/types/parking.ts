@@ -4,10 +4,9 @@ export type LayerId =
   | 'parking-meters'
   | 'park-and-ride'
   | 'ev-chargers'
+  | 'disabled-bays'
   | 'lez-zone'
   | 'city-centre-on-street-all';
-
-export type QuickFilterId = 'all' | 'multi-storey' | 'disabled' | 'ev' | 'council' | 'outside-lez';
 
 export type LayerCategory = 'car-parks' | 'on-street' | 'other';
 
@@ -112,6 +111,13 @@ export interface ParkingBay extends BaseParkingFeature {
   spaces: number | null;
   area: string | null;
   isDisabled: boolean;
+  access?: string | null;
+  surface?: string | null;
+  fee?: string | null;
+  maxStay?: string | null;
+  operator?: string | null;
+  infoUrl?: string | null;
+  isCommunityMapped?: boolean;
 }
 
 export interface ParkAndRideSite extends BaseParkingFeature {

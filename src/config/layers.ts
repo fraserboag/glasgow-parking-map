@@ -76,6 +76,23 @@ export const PARKING_LAYERS: LayerConfig[] = [
     sourceLabel: 'GlasgowGIS',
   },
   {
+    id: 'disabled-bays',
+    name: 'Blue Badge Bays',
+    shortName: 'Blue Badge Bay',
+    description: 'Official city centre Blue Badge bays & community-mapped bays across Greater Glasgow',
+    category: 'on-street',
+    url: '/api/parking-layer?id=disabled-bays',
+    proxyOnly: true,
+    fallbackUrl: '/data/fallback/disabled-bays.geojson',
+    geometryType: 'point',
+    color: '#0284c7', // Sky 600
+    strokeColor: '#ffffff',
+    defaultVisible: false,
+    maxRecordCount: 1000,
+    sourceLabel: 'GlasgowGIS & OpenStreetMap',
+    licenseLabel: 'OGL v3 / ODbL',
+  },
+  {
     id: 'lez-zone',
     name: 'Low Emission Zone (LEZ)',
     shortName: 'LEZ Boundary',

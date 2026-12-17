@@ -9,19 +9,19 @@ describe('urlState share helpers', () => {
     expect(inferLayerIdFromFeatureId('private-7')).toBe('private-car-parks');
     expect(inferLayerIdFromFeatureId('meter-105')).toBe('parking-meters');
     expect(inferLayerIdFromFeatureId('cc-space-301')).toBe('city-centre-on-street-all');
+    expect(inferLayerIdFromFeatureId('disabled-bay-way-12345')).toBe('disabled-bays');
     expect(inferLayerIdFromFeatureId('pnr-4')).toBe('park-and-ride');
     expect(inferLayerIdFromFeatureId('ev-12345')).toBe('ev-chargers');
     expect(inferLayerIdFromFeatureId('lez-1')).toBe('lez-zone');
     expect(inferLayerIdFromFeatureId('unknown-1')).toBeNull();
   });
 
-  it('builds a shareable query string with coordinates, zoom, layers, filter, and selected ID', () => {
+  it('builds a shareable query string with coordinates, zoom, layers, and selected ID', () => {
     const query = buildUrlQuery({
       lat: 55.861234,
       lng: -4.250123,
       zoom: 16,
       layers: ['council-car-parks', 'private-car-parks'],
-      filter: 'ev',
       selectedId: 'private-7',
     });
 
@@ -30,7 +30,6 @@ describe('urlState share helpers', () => {
     expect(params.get('lng')).toBe('-4.25012');
     expect(params.get('z')).toBe('16.0');
     expect(params.get('layers')).toBe('council-car-parks,private-car-parks');
-    expect(params.get('filter')).toBe('ev');
     expect(params.get('selected')).toBe('private-7');
   });
 });

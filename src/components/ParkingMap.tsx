@@ -14,9 +14,7 @@ import type {
   LayerId,
   LiveAvailability,
   ParkingFeature,
-  QuickFilterId,
 } from '../types/parking';
-import { filterLayerGeoJson } from '../utils/spatial';
 
 const CARTO_VOYAGER_STYLE = 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json';
 
@@ -26,7 +24,6 @@ interface ParkingMapProps {
   visibility: Record<LayerId, boolean>;
   showLandmarks: boolean;
   layerData: Partial<Record<LayerId, FeatureCollection>>;
-  activeFilter: QuickFilterId;
   liveByMatchKey: Map<string, LiveAvailability>;
   selectedFeature: ParkingFeature | null;
   onSelectFeature: (feature: ParkingFeature | null) => void;
@@ -77,10 +74,58 @@ function createZapIconImageData(): ImageData | null {
   return ctx.getImageData(0, 0, size, size);
 }
 
+/**
+ * Draws a crisp white wheelchair / Blue Badge symbol onto an offscreen canvas
+ * so disabled bays are immediately distinct from P car parks and regular on-street dots.
+ */
+function createAccessibilityIconImageData(): ImageData | null {
+  const size = 32;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const scale = size / 24;
+  ctx.scale(scale, scale);
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2.3;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Head
+  ctx.beginPath();
+  ctx.arc(11.5, 4.8, 1.8, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Torso, seat, and leg
+  ctx.beginPath();
+  ctx.moveTo(11.5, 8.2);
+  ctx.lineTo(11.5, 13.5);
+  ctx.lineTo(16.2, 13.5);
+  ctx.lineTo(18.2, 18.4);
+  ctx.stroke();
+
+  // Arm
+  ctx.beginPath();
+  ctx.moveTo(11.5, 10.6);
+  ctx.lineTo(15.2, 10.6);
+  ctx.stroke();
+
+  // Wheel
+  ctx.beginPath();
+  ctx.arc(10.4, 16.4, 4.1, 0.12 * Math.PI, 1.38 * Math.PI);
+  ctx.stroke();
+
+  return ctx.getImageData(0, 0, size, size);
+}
+
 const CLICK_PRIORITY_MAP_LAYERS: Array<{ mapLayerId: string; layerId: LayerId }> = [
   { mapLayerId: 'layer-council-car-parks-circle', layerId: 'council-car-parks' },
   { mapLayerId: 'layer-private-car-parks-circle', layerId: 'private-car-parks' },
   { mapLayerId: 'layer-ev-chargers-circle', layerId: 'ev-chargers' },
+  { mapLayerId: 'layer-disabled-bays-circle', layerId: 'disabled-bays' },
   { mapLayerId: 'layer-park-and-ride-circle', layerId: 'park-and-ride' },
   { mapLayerId: 'layer-parking-meters-circle', layerId: 'parking-meters' },
   { mapLayerId: 'layer-city-centre-on-street-all-circle', layerId: 'city-centre-on-street-all' },
@@ -89,13 +134,30 @@ const CLICK_PRIORITY_MAP_LAYERS: Array<{ mapLayerId: string; layerId: LayerId }>
 
 const EMPTY_FC: FeatureCollection = { type: 'FeatureCollection', features: [] };
 
+const EV_CAR_PARK_FILTER: maplibregl.FilterSpecification = [
+  '>',
+  ['to-number', ['coalesce', ['get', 'EV_spaces'], 0], 0],
+  0,
+];
+
+const DISABLED_CAR_PARK_FILTER: maplibregl.FilterSpecification = [
+  '>',
+  ['to-number', ['coalesce', ['get', 'Disabled'], 0], 0],
+  0,
+];
+
+const EV_OR_DISABLED_CAR_PARK_FILTER: maplibregl.FilterSpecification = [
+  'any',
+  EV_CAR_PARK_FILTER,
+  DISABLED_CAR_PARK_FILTER,
+];
+
 export function ParkingMap({
   initialCenter,
   initialZoom,
   visibility,
   showLandmarks,
   layerData,
-  activeFilter,
   liveByMatchKey,
   selectedFeature,
   onSelectFeature,
@@ -154,20 +216,6 @@ export function ParkingMap({
 
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
     map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
-    map.addControl(
-      new maplibregl.AttributionControl({
-        compact: true,
-        customAttribution: 'Glasgow City Council (OGL v3) · Open Charge Map (CC BY 4.0)',
-      }),
-      'bottom-right',
-    );
-
-    // MapLibre opens compact attribution by default; start collapsed on initial load
-    const attribEl = containerRef.current.querySelector('.maplibregl-ctrl-attrib');
-    if (attribEl) {
-      attribEl.classList.remove('maplibregl-compact-show');
-      attribEl.removeAttribute('open');
-    }
 
     map.on('moveend', () => {
       const center = map.getCenter();
@@ -197,7 +245,18 @@ export function ParkingMap({
         },
       });
 
-      // 2. City Centre On-Street Spaces (individual points, scaled & hidden when zoomed out)
+      // 2. City Centre On-Street Spaces (regular dots hidden when zoomed out; disabled bays highlighted)
+      const disabledBayIcon = createAccessibilityIconImageData();
+      if (disabledBayIcon && !map.hasImage('disabled-bay-icon')) {
+        map.addImage('disabled-bay-icon', disabledBayIcon, { pixelRatio: 2 });
+      }
+
+      const isCityCentreDisabled: maplibregl.ExpressionSpecification = [
+        'any',
+        ['==', ['to-string', ['get', 'disabled']], '1'],
+        ['==', ['downcase', ['coalesce', ['get', 'type'], '']], 'disabled'],
+      ];
+
       map.addSource('src-city-centre-on-street-all', {
         type: 'geojson',
         data: EMPTY_FC,
@@ -206,21 +265,82 @@ export function ParkingMap({
         id: 'layer-city-centre-on-street-all-circle',
         type: 'circle',
         source: 'src-city-centre-on-street-all',
-        minzoom: 13.5,
+        minzoom: 12,
         paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 13.5, 2, 15, 3.5, 17, 5.5, 19, 7],
-          'circle-color': [
-            'case',
-            ['==', ['to-string', ['get', 'disabled']], '1'],
-            '#0284c7',
-            '#7c3aed',
+          'circle-radius': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            12,
+            ['case', isCityCentreDisabled, 2, 0],
+            13.5,
+            2,
+            15,
+            3.5,
+            17,
+            7.5,
+            18,
+            9.5,
+            19,
+            11,
           ],
-          'circle-opacity': ['interpolate', ['linear'], ['zoom'], 13.5, 0, 14.2, 0.82],
+          'circle-color': ['case', isCityCentreDisabled, '#0284c7', '#7c3aed'],
+          'circle-opacity': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            12,
+            ['case', isCityCentreDisabled, 0.9, 0],
+            13.5,
+            ['case', isCityCentreDisabled, 0.92, 0],
+            14.2,
+            ['case', isCityCentreDisabled, 0.94, 0.82],
+          ],
           'circle-stroke-color': '#ffffff',
-          'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 13.5, 0, 15, 0.75, 17, 1.25],
-          'circle-stroke-opacity': ['interpolate', ['linear'], ['zoom'], 13.5, 0, 14.5, 0.9],
+          'circle-stroke-width': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            12,
+            ['case', isCityCentreDisabled, 0.5, 0],
+            13.5,
+            ['case', isCityCentreDisabled, 0.6, 0],
+            15,
+            0.75,
+            17,
+            1.5,
+            19,
+            2,
+          ],
+          'circle-stroke-opacity': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            12,
+            ['case', isCityCentreDisabled, 0.9, 0],
+            13.5,
+            ['case', isCityCentreDisabled, 0.9, 0],
+            14.5,
+            ['case', isCityCentreDisabled, 0.95, 0.9],
+          ],
         },
       });
+      if (map.hasImage('disabled-bay-icon')) {
+        map.addLayer({
+          id: 'layer-city-centre-on-street-all-label',
+          type: 'symbol',
+          source: 'src-city-centre-on-street-all',
+          minzoom: 16,
+          filter: isCityCentreDisabled,
+          layout: {
+            'icon-image': 'disabled-bay-icon',
+            'icon-size': ['interpolate', ['linear'], ['zoom'], 16, 0.5, 17, 0.7, 18, 0.85, 19, 0.95],
+            'icon-allow-overlap': false,
+            'icon-ignore-placement': false,
+            'icon-padding': 3,
+          },
+        });
+      }
 
       // 3. Major City Landmarks (reference orientation layer, rendered below parking pins)
       const initialLandmarkVisibility = showLandmarksRef.current ? 'visible' : 'none';
@@ -359,6 +479,37 @@ export function ParkingMap({
         });
       }
 
+      // 5c. Blue Badge Disabled Bays (Official Council City Centre + Community OpenStreetMap)
+      map.addSource('src-disabled-bays', { type: 'geojson', data: EMPTY_FC });
+      map.addLayer({
+        id: 'layer-disabled-bays-circle',
+        type: 'circle',
+        source: 'src-disabled-bays',
+        paint: {
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 2, 13.5, 2.5, 15, 3.5, 17, 7.5, 18, 9.5, 19, 11],
+          'circle-color': '#0284c7', // Sky 600 (distinct from deep blue/indigo P car parks)
+          'circle-opacity': 0.92,
+          'circle-stroke-color': '#ffffff',
+          'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 10, 0.4, 13.5, 0.6, 15, 0.85, 17, 1.5, 19, 2],
+          'circle-stroke-opacity': 0.95,
+        },
+      });
+      if (map.hasImage('disabled-bay-icon')) {
+        map.addLayer({
+          id: 'layer-disabled-bays-label',
+          type: 'symbol',
+          source: 'src-disabled-bays',
+          minzoom: 16,
+          layout: {
+            'icon-image': 'disabled-bay-icon',
+            'icon-size': ['interpolate', ['linear'], ['zoom'], 16, 0.5, 17, 0.7, 18, 0.85, 19, 0.95],
+            'icon-allow-overlap': false,
+            'icon-ignore-placement': false,
+            'icon-padding': 3,
+          },
+        });
+      }
+
       // 6. Private & Other Car Parks
       map.addSource('src-private-car-parks', { type: 'geojson', data: EMPTY_FC });
       map.addLayer({
@@ -454,6 +605,8 @@ export function ParkingMap({
               5,
               'city-centre-on-street-all',
               5,
+              'disabled-bays',
+              5,
               'ev-chargers',
               11,
               'park-and-ride',
@@ -467,7 +620,9 @@ export function ParkingMap({
               'parking-meters',
               7,
               'city-centre-on-street-all',
-              5,
+              5.5,
+              'disabled-bays',
+              5.5,
               'ev-chargers',
               13,
               'park-and-ride',
@@ -482,6 +637,8 @@ export function ParkingMap({
               9.5,
               'city-centre-on-street-all',
               7.25,
+              'disabled-bays',
+              7.25,
               'ev-chargers',
               15,
               'park-and-ride',
@@ -495,7 +652,9 @@ export function ParkingMap({
               'parking-meters',
               11.5,
               'city-centre-on-street-all',
-              9.75,
+              12,
+              'disabled-bays',
+              12,
               'ev-chargers',
               16,
               'park-and-ride',
@@ -509,7 +668,9 @@ export function ParkingMap({
               'parking-meters',
               11.5,
               'city-centre-on-street-all',
-              11.25,
+              16,
+              'disabled-bays',
+              16,
               'ev-chargers',
               16,
               'park-and-ride',
@@ -525,6 +686,8 @@ export function ParkingMap({
             'parking-meters',
             2,
             'city-centre-on-street-all',
+            2,
+            'disabled-bays',
             2,
             2.5,
           ],
@@ -598,14 +761,13 @@ export function ParkingMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Sync filtered GeoJSON data & visibility to MapLibre sources/layers
+  // Sync GeoJSON data & visibility to MapLibre sources/layers
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
 
     const sync = () => {
       if (!isStyleReadyRef.current) return;
-      const lezFc = layerData['lez-zone'];
 
       for (const layer of PARKING_LAYERS) {
         const sourceId = `src-${layer.id}`;
@@ -613,12 +775,12 @@ export function ParkingMap({
         const rawData = layerData[layer.id];
 
         if (source && rawData) {
-          let filtered = filterLayerGeoJson(layer.id, rawData, activeFilter, lezFc);
+          let data = rawData;
 
           if (layer.v2LiveEnabled && liveByMatchKey.size > 0) {
-            filtered = {
-              ...filtered,
-              features: filtered.features.map((feat) => {
+            data = {
+              ...data,
+              features: data.features.map((feat) => {
                 const normalized = normalizeFeature(
                   layer.id,
                   (feat.properties ?? {}) as Record<string, unknown>,
@@ -640,10 +802,24 @@ export function ParkingMap({
             };
           }
 
-          source.setData(filtered);
+          source.setData(data);
         }
 
-        const vis = visibility[layer.id] ? 'visible' : 'none';
+        const isCarParkLayer =
+          layer.id === 'council-car-parks' || layer.id === 'private-car-parks';
+        const showEvCarParks = isCarParkLayer && !visibility[layer.id] && visibility['ev-chargers'];
+        const showDisabledCarParks =
+          isCarParkLayer && !visibility[layer.id] && visibility['disabled-bays'];
+        const carParkFilter: maplibregl.FilterSpecification | null =
+          showEvCarParks && showDisabledCarParks
+            ? EV_OR_DISABLED_CAR_PARK_FILTER
+            : showEvCarParks
+              ? EV_CAR_PARK_FILTER
+              : showDisabledCarParks
+                ? DISABLED_CAR_PARK_FILTER
+                : null;
+        const vis =
+          visibility[layer.id] || showEvCarParks || showDisabledCarParks ? 'visible' : 'none';
         const suffixIds = [
           `layer-${layer.id}-circle`,
           `layer-${layer.id}-label`,
@@ -654,6 +830,9 @@ export function ParkingMap({
         for (const mlId of suffixIds) {
           if (map.getLayer(mlId)) {
             map.setLayoutProperty(mlId, 'visibility', vis);
+            if (isCarParkLayer) {
+              map.setFilter(mlId, carParkFilter);
+            }
           }
         }
       }
@@ -664,7 +843,7 @@ export function ParkingMap({
     } else {
       map.once('load', sync);
     }
-  }, [activeFilter, layerData, liveByMatchKey, visibility]);
+  }, [layerData, liveByMatchKey, visibility]);
 
   // Sync City Landmarks reference layer visibility
   useEffect(() => {

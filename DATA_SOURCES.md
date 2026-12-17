@@ -122,9 +122,17 @@ All endpoints below were verified to return **HTTP 200**, valid **GeoJSON** (`f=
 | Raw ArcGIS Field | Friendly Label | Notes |
 |---|---|---|
 | `OBJECTID` | ID | Unique ID |
-| `type` | Space Type | `regular`, etc. |
-| `disabled` | Disabled Bay | `"1"` / `"0"` |
+| `type` | Space Type | `regular`, `disabled` (88 bays), `SfP`, etc. |
+| `disabled` | Disabled Bay | Legacy `"0"` flag; disabled bays are tagged via `type="disabled"` |
 | `total` | Spaces | Space count at location |
+
+### 7. Blue Badge Bays (`disabled-bays`)
+- **URL:** `/api/parking-layer?id=disabled-bays` (Edge-cached proxy merging GlasgowGIS city-centre disabled bays + OpenStreetMap Overpass)
+- **Geometry:** `Point` (node coordinates & polygon centroids)
+- **Feature Count:** 508 bays across Greater Glasgow (88 official Glasgow City Council city-centre on-street bays + 420 deduplicated public/customer OpenStreetMap bays)
+- **Default Visibility:** Off (toggleable from the map layers sidebar)
+- **Licence:** Glasgow City Council ([OGL v3](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/)) & OpenStreetMap contributors ([ODbL](https://opendatacommons.org/licenses/odbl/))
+- **Note:** Glasgow City Council's `Traffic_Operations_Edit_Layers` service (which includes city-wide disabled bays) is currently behind an expired `utility.arcgis.com` proxy (`500 CONT_0044`). This layer combines the 88 official council city-centre disabled bays with community-mapped bays across the wider city (deduplicating OSM points within 20 m of a council bay).
 
 ---
 

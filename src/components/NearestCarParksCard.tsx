@@ -1,4 +1,5 @@
-import { Accessibility, Car, MapPin, X, Zap } from 'lucide-react';
+import { Car, MapPin, X, Zap } from 'lucide-react';
+import { WheelchairIcon } from './WheelchairIcon';
 import type { CarPark } from '../types/parking';
 import { formatDistance, type NearestCarParkItem } from '../utils/spatial';
 
@@ -61,7 +62,7 @@ export function NearestCarParksCard({
                   )}
                   {carPark.disabledSpaces !== null && carPark.disabledSpaces > 0 && (
                     <span className="inline-flex items-center gap-0.5">
-                      <Accessibility className="h-3 w-3 text-sky-600" />
+                      <WheelchairIcon className="h-3 w-3 text-sky-600" />
                       {carPark.disabledSpaces}
                     </span>
                   )}

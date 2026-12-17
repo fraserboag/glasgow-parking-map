@@ -82,17 +82,17 @@ const FAQ_ITEMS = [
   {
     question: 'How do I find parking outside the Glasgow Low Emission Zone (LEZ)?',
     answer:
-      'Use the Outside LEZ quick filter at the top of the map to highlight car parks located outside the Glasgow City Centre LEZ enforcement boundary, such as Dundasvale, Duke Street, SECC / OVO Hydro, Kelvingrove, Riverside Museum, and Subway or rail Park & Ride sites.',
+      'Toggle the Low Emission Zone (LEZ) boundary layer in the sidebar to see the enforcement zone on the map, or search a destination to see Outside LEZ badges on nearby car parks such as Dundasvale, Duke Street, SECC / OVO Hydro, Kelvingrove, Riverside Museum, and Subway or rail Park & Ride sites.',
   },
   {
-    question: 'Does the Glasgow Parking Map show Blue Badge disabled parking bays?',
+    question: 'Does the Glasgow Parking Map show Blue Badge parking bays?',
     answer:
-      'Yes. Use the Blue Badge quick filter to highlight car parks with dedicated disabled bays, and toggle the City Centre On-Street Spaces layer to locate city centre disabled on-street spaces.',
+      'Yes. Toggle the Blue Badge Bays layer in the sidebar to view individual Blue Badge bays across Glasgow alongside car parks showing Blue Badge bay counts.',
   },
   {
     question: 'Are Park & Ride sites and EV charging bays included?',
     answer:
-      'Yes. The map includes Glasgow Subway and rail Park & Ride sites and multi-storey car parks with EV charging bays (via the EV Bays filter).',
+      'Yes. Toggle the Park & Ride and EV Charging Stations layers in the sidebar to view Glasgow Subway and rail Park & Ride sites, public EV chargers, and car parks with EV charging bays.',
   },
   {
     question: 'Where does the Glasgow Parking Map data come from?',

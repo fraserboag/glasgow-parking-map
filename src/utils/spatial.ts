@@ -1,5 +1,5 @@
 import type { Feature, FeatureCollection, Geometry, Position } from 'geojson';
-import type { CarPark, LayerId, ParkingFeature, QuickFilterId } from '../types/parking';
+import type { CarPark, LayerId, ParkingFeature } from '../types/parking';
 import { extractFeatureCoordinates, normalizeFeature, normalizeMatchKey } from '../services/arcgisProvider';
 import { inferLayerIdFromFeatureId } from './urlState';
 
@@ -67,7 +67,7 @@ export function hasPolygonFeatures(fc?: FeatureCollection): boolean {
 
 /**
  * Checks whether a [lng, lat] coordinate lies inside any Polygon/MultiPolygon
- * of a GeoJSON FeatureCollection (used for the "Outside LEZ" filter).
+ * of a GeoJSON FeatureCollection (used for LEZ classification).
  */
 export function isPointInsidePolygons(
   point: [number, number],
@@ -89,18 +89,96 @@ export function isPointInsidePolygons(
   return false;
 }
 
-function toNumber(v: unknown): number {
-  if (typeof v === 'number' && Number.isFinite(v)) return v;
-  if (typeof v === 'string') {
-    const n = Number(v.trim());
-    return Number.isFinite(n) ? n : 0;
-  }
-  return 0;
-}
-
 function isCouncilOperator(props: Record<string, unknown>): boolean {
   const operator = String(props.Operator ?? '').trim().toLowerCase();
   return operator === 'city parking' || operator.includes('glasgow city council');
+}
+
+function hasPositiveNumericProperty(
+  props: Record<string, unknown> | null | undefined,
+  key: string,
+): boolean {
+  if (!props) return false;
+  const raw = props[key];
+  if (typeof raw === 'number') return Number.isFinite(raw) && raw > 0;
+  if (typeof raw === 'string') {
+    const parsed = Number(raw.trim());
+    return Number.isFinite(parsed) && parsed > 0;
+  }
+  return false;
+}
+
+/**
+ * Returns true if a raw GeoJSON car park feature's properties indicate at least one EV charging bay.
+ */
+export function hasEvCharging(props?: Record<string, unknown> | null): boolean {
+  return hasPositiveNumericProperty(props, 'EV_spaces');
+}
+
+/**
+ * Returns true if a raw GeoJSON car park feature's properties indicate at least one Blue Badge bay.
+ */
+export function hasDisabledSpaces(props?: Record<string, unknown> | null): boolean {
+  return hasPositiveNumericProperty(props, 'Disabled');
+}
+
+/**
+ * Counts how many features in a car park FeatureCollection have EV charging bays.
+ */
+export function countEvCarParks(fc?: FeatureCollection): number {
+  return countCarParksWithFacilities(fc, { ev: true });
+}
+
+/**
+ * Counts how many features in a car park FeatureCollection have Blue Badge bays.
+ */
+export function countDisabledCarParks(fc?: FeatureCollection): number {
+  return countCarParksWithFacilities(fc, { disabled: true });
+}
+
+/**
+ * Counts how many features in a car park FeatureCollection match at least one requested facility.
+ */
+export function countCarParksWithFacilities(
+  fc: FeatureCollection | undefined,
+  facilities: { ev?: boolean; disabled?: boolean },
+): number {
+  if (!fc || (!facilities.ev && !facilities.disabled)) return 0;
+  let count = 0;
+  for (const feat of fc.features) {
+    const props = (feat.properties ?? null) as Record<string, unknown> | null;
+    if (
+      (facilities.ev && hasEvCharging(props)) ||
+      (facilities.disabled && hasDisabledSpaces(props))
+    ) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+/**
+ * Returns true if the given feature is currently rendered on the map under the active layer visibility.
+ * Accounts for EV-equipped and Blue Badge car parks remaining visible when `ev-chargers` or
+ * `disabled-bays` is enabled even if their parent car park layer is toggled off.
+ */
+export function isFeatureVisible(
+  feature: ParkingFeature,
+  visibility: Record<LayerId, boolean>,
+): boolean {
+  if (visibility[feature.layerId]) return true;
+  if (
+    feature.kind === 'car_park' &&
+    (feature.layerId === 'council-car-parks' || feature.layerId === 'private-car-parks')
+  ) {
+    if (visibility['ev-chargers'] && (feature.evSpaces ?? 0) > 0) {
+      return true;
+    }
+    if (visibility['disabled-bays'] && (feature.disabledSpaces ?? 0) > 0) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -176,75 +254,82 @@ export function reconcileCarParkLayers(
   return { councilFc, privateFc };
 }
 
+const CITY_CENTRE_DISABLED_DEDUP_METERS = 20;
+
 /**
- * Filters a layer's GeoJSON according to the active Quick Filter pill.
+ * Enriches City Centre On-Street Spaces with any community-mapped Blue Badge bays
+ * (from `disabled-bays`) that fall within the city-centre extent and are not already
+ * represented by an existing council disabled bay.
  */
-export function filterLayerGeoJson(
-  layerId: LayerId,
-  fc: FeatureCollection,
-  filter: QuickFilterId,
-  lezFc?: FeatureCollection,
-): FeatureCollection {
-  if (filter === 'all') return fc;
+export function reconcileCityCentreOnStreetLayer(
+  rawOnStreetFc?: FeatureCollection,
+  rawDisabledBaysFc?: FeatureCollection,
+): FeatureCollection | undefined {
+  if (!rawOnStreetFc) return undefined;
+  if (!rawDisabledBaysFc || rawDisabledBaysFc.features.length === 0) return rawOnStreetFc;
 
-  const matches = (feat: Feature<Geometry>): boolean => {
+  let minLng = Number.POSITIVE_INFINITY;
+  let maxLng = Number.NEGATIVE_INFINITY;
+  let minLat = Number.POSITIVE_INFINITY;
+  let maxLat = Number.NEGATIVE_INFINITY;
+  const existingDisabledCoords: Array<[number, number]> = [];
+
+  for (const feat of rawOnStreetFc.features) {
+    const coords = extractFeatureCoordinates(feat.geometry);
+    if (!coords) continue;
+    const [lng, lat] = coords;
+    if (lng < minLng) minLng = lng;
+    if (lng > maxLng) maxLng = lng;
+    if (lat < minLat) minLat = lat;
+    if (lat > maxLat) maxLat = lat;
+
     const props = (feat.properties ?? {}) as Record<string, unknown>;
+    const isDisabled =
+      String(props.disabled ?? '0') === '1' ||
+      String(props.type ?? '')
+        .trim()
+        .toLowerCase()
+        .includes('disabled');
+    if (isDisabled) {
+      existingDisabledCoords.push(coords);
+    }
+  }
 
-    if (filter === 'multi-storey') {
-      if (layerId === 'private-car-parks') return true;
-      if (layerId === 'council-car-parks') {
-        const worktext = String(props.WORKTEXT ?? '').toLowerCase();
-        return worktext.includes('multi storey') || worktext.includes('multi-storey');
-      }
-      if (layerId === 'lez-zone') return true;
-      return false;
+  if (!Number.isFinite(minLng)) return rawOnStreetFc;
+
+  const extraFeatures: Feature<Geometry>[] = [];
+  for (const feat of rawDisabledBaysFc.features) {
+    const props = (feat.properties ?? {}) as Record<string, unknown>;
+    if (String(props.source ?? '').toLowerCase() === 'council') continue;
+
+    const coords = extractFeatureCoordinates(feat.geometry);
+    if (!coords) continue;
+    const [lng, lat] = coords;
+    if (lng < minLng || lng > maxLng || lat < minLat || lat > maxLat) continue;
+    if (
+      existingDisabledCoords.some(
+        (existing) => haversineMeters(coords, existing) < CITY_CENTRE_DISABLED_DEDUP_METERS,
+      )
+    ) {
+      continue;
     }
 
-    if (filter === 'disabled') {
-      if (layerId === 'private-car-parks') return toNumber(props.Disabled) > 0;
-      if (layerId === 'city-centre-on-street-all') {
-        return String(props.disabled ?? '0') === '1';
-      }
-      if (layerId === 'council-car-parks') return true; // All GCC car parks accommodate Blue Badge holders
-      if (layerId === 'lez-zone') return true;
-      return false;
-    }
+    extraFeatures.push({
+      ...feat,
+      properties: {
+        ...props,
+        source: 'osm',
+        type: 'disabled',
+        disabled: '1',
+      },
+    });
+  }
 
-    if (filter === 'ev') {
-      if (layerId === 'ev-chargers') return true;
-      if (layerId === 'private-car-parks' || layerId === 'council-car-parks') {
-        return toNumber(props.EV_spaces) > 0;
-      }
-      if (layerId === 'lez-zone') return true;
-      return false;
-    }
-
-    if (filter === 'council') {
-      if (layerId === 'council-car-parks') return true;
-      if (
-        layerId === 'lez-zone' ||
-        layerId === 'parking-meters' ||
-        layerId === 'city-centre-on-street-all'
-      ) {
-        return true;
-      }
-      return false;
-    }
-
-    if (filter === 'outside-lez') {
-      if (layerId === 'lez-zone') return true;
-      if (!hasPolygonFeatures(lezFc)) return false;
-      const coords = extractFeatureCoordinates(feat.geometry);
-      if (!coords) return false;
-      return !isPointInsidePolygons(coords, lezFc);
-    }
-
-    return true;
-  };
+  if (extraFeatures.length === 0) return rawOnStreetFc;
 
   return {
     type: 'FeatureCollection',
-    features: fc.features.filter(matches),
+    features: [...rawOnStreetFc.features, ...extraFeatures],
   };
 }
 
@@ -257,11 +342,10 @@ export interface NearestCarParkItem {
 
 /**
  * Extracts and deduplicates all loaded Car Parks (Council + Multi-Storey),
- * optionally filtered by the active quick filter and sorted by distance from a reference point.
+ * sorted by distance from a reference point.
  */
 export function getCarParkList(
   layerData: Partial<Record<LayerId, FeatureCollection>>,
-  filter: QuickFilterId,
   referencePoint: [number, number] | null,
 ): NearestCarParkItem[] {
   const lezFc = layerData['lez-zone'];
@@ -273,9 +357,8 @@ export function getCarParkList(
   for (const layerId of sourceIds) {
     const rawFc = layerData[layerId];
     if (!rawFc) continue;
-    const filtered = filterLayerGeoJson(layerId, rawFc, filter, lezFc);
 
-    for (const feat of filtered.features) {
+    for (const feat of rawFc.features) {
       const coords = extractFeatureCoordinates(feat.geometry);
       const normalized = normalizeFeature(
         layerId,

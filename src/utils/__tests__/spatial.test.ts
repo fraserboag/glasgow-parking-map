@@ -1,14 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import type { FeatureCollection } from 'geojson';
 import { POPULAR_CAR_PARKS } from '../../components/ParkingGuideModal';
+import type { CarPark, LayerId, ParkingMeter } from '../../types/parking';
 import {
-  filterLayerGeoJson,
+  countCarParksWithFacilities,
+  countDisabledCarParks,
+  countEvCarParks,
   findCarParkByMatch,
   formatDistance,
   getCarParkList,
+  hasDisabledSpaces,
+  hasEvCharging,
   haversineMeters,
+  isFeatureVisible,
   isPointInsidePolygons,
   reconcileCarParkLayers,
+  reconcileCityCentreOnStreetLayer,
 } from '../spatial';
 
 const SQUARE_LEZ: FeatureCollection = {
@@ -46,61 +53,6 @@ describe('spatial utilities', () => {
   it('detects points inside and outside a polygon (LEZ boundary)', () => {
     expect(isPointInsidePolygons([-4.25, 55.86], SQUARE_LEZ)).toBe(true);
     expect(isPointInsidePolygons([-4.31, 55.875], SQUARE_LEZ)).toBe(false);
-  });
-
-  it('filters car parks using Quick Filters including Outside LEZ and EV Bays', () => {
-    const privateCarParks: FeatureCollection = {
-      type: 'FeatureCollection',
-      features: [
-        {
-          type: 'Feature',
-          geometry: { type: 'Point', coordinates: [-4.25, 55.86] }, // inside LEZ
-          properties: { OBJECTID: 1, Name: 'Inside LEZ EV', EV_spaces: 4, Disabled: 10, Ownership: 'Private' },
-        },
-        {
-          type: 'Feature',
-          geometry: { type: 'Point', coordinates: [-4.3, 55.88] }, // outside LEZ
-          properties: { OBJECTID: 2, Name: 'Outside LEZ Private', EV_spaces: 0, Disabled: 0, Ownership: 'Private' },
-        },
-      ],
-    };
-
-    expect(filterLayerGeoJson('private-car-parks', privateCarParks, 'outside-lez', SQUARE_LEZ).features).toHaveLength(1);
-    expect(filterLayerGeoJson('private-car-parks', privateCarParks, 'ev', SQUARE_LEZ).features).toHaveLength(1);
-    expect(filterLayerGeoJson('private-car-parks', privateCarParks, 'disabled', SQUARE_LEZ).features).toHaveLength(1);
-    expect(filterLayerGeoJson('private-car-parks', privateCarParks, 'council', SQUARE_LEZ).features).toHaveLength(0);
-    expect(filterLayerGeoJson('private-car-parks', privateCarParks, 'multi-storey', SQUARE_LEZ).features).toHaveLength(2);
-
-    const onStreetSpaces: FeatureCollection = {
-      type: 'FeatureCollection',
-      features: [
-        {
-          type: 'Feature',
-          geometry: { type: 'Point', coordinates: [-4.252, 55.861] },
-          properties: { OBJECTID: 101, street: 'George St', disabled: '0' },
-        },
-      ],
-    };
-    expect(filterLayerGeoJson('city-centre-on-street-all', onStreetSpaces, 'council', SQUARE_LEZ).features).toHaveLength(1);
-
-    const evChargers: FeatureCollection = {
-      type: 'FeatureCollection',
-      features: [
-        {
-          type: 'Feature',
-          geometry: { type: 'Point', coordinates: [-4.25, 55.86] }, // inside LEZ
-          properties: { ocmId: 1001, name: 'City Centre On-Street EV', powerTier: 'fast' },
-        },
-        {
-          type: 'Feature',
-          geometry: { type: 'Point', coordinates: [-4.32, 55.88] }, // outside LEZ
-          properties: { ocmId: 1002, name: 'Petrol Forecourt Ultra-Rapid', powerTier: 'ultra-rapid' },
-        },
-      ],
-    };
-    expect(filterLayerGeoJson('ev-chargers', evChargers, 'ev', SQUARE_LEZ).features).toHaveLength(2);
-    expect(filterLayerGeoJson('ev-chargers', evChargers, 'outside-lez', SQUARE_LEZ).features).toHaveLength(1);
-    expect(filterLayerGeoJson('ev-chargers', evChargers, 'multi-storey', SQUARE_LEZ).features).toHaveLength(0);
   });
 
   it('reconciles overlapping council multi-storey car parks without duplicates', () => {
@@ -175,48 +127,64 @@ describe('spatial utilities', () => {
     expect(cadogan?.Postcode).toBe('G2 7PA');
     expect(cadogan?.HYPERLINK).toBe('https://www.glasgow.gov.uk/multistoreycarparks');
 
-    // EV filter now finds enriched council car parks too
-    expect(filterLayerGeoJson('council-car-parks', councilFc!, 'ev', SQUARE_LEZ).features).toHaveLength(1);
-
     // Private & Other excludes City Parking duplicate and keeps Buchanan Galleries
     expect(privateFc?.features).toHaveLength(1);
     expect(privateFc?.features[0].properties?.Name).toBe('Buchanan Galleries');
   });
 
-  it('filters to multi-storey car parks across MSCP and Council datasets', () => {
-    const council: FeatureCollection = {
+  it('merges non-duplicate OSM Blue Badge bays within the city centre extent into city-centre-on-street-all', () => {
+    const rawOnStreet: FeatureCollection = {
       type: 'FeatureCollection',
       features: [
         {
           type: 'Feature',
-          geometry: { type: 'Point', coordinates: [-4.2825, 55.86] },
-          properties: { OBJECTID_1: 359, NAME: 'SECC', WORKTEXT: 'Multi Storey' },
+          geometry: { type: 'Point', coordinates: [-4.27, 55.855] },
+          properties: { OBJECTID: 1, type: 'regular', disabled: '0' },
         },
         {
           type: 'Feature',
-          geometry: { type: 'Point', coordinates: [-4.2944, 55.8743] },
-          properties: { OBJECTID_1: 362, NAME: 'Ashton Road', WORKTEXT: 'Pay and Display' },
+          geometry: { type: 'Point', coordinates: [-4.24, 55.868] },
+          properties: { OBJECTID: 2, type: 'disabled', disabled: '0' },
         },
       ],
     };
 
-    const meters: FeatureCollection = {
+    const rawDisabledBays: FeatureCollection = {
       type: 'FeatureCollection',
       features: [
+        // Council bay (already in rawOnStreet -> skipped)
         {
           type: 'Feature',
-          geometry: { type: 'Point', coordinates: [-4.25, 55.86] },
-          properties: { OBJECTID: 1, STREET: 'Sauchiehall St' },
+          geometry: { type: 'Point', coordinates: [-4.24, 55.868] },
+          properties: { source: 'council', sourceId: 'gcc/2' },
+        },
+        // OSM bay within 20m of existing council disabled bay -> deduplicated
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [-4.24005, 55.86802] },
+          properties: { source: 'osm', sourceId: 'node/dup' },
+        },
+        // OSM bay inside city centre extent and not a duplicate -> included
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [-4.255, 55.861] },
+          properties: { source: 'osm', sourceId: 'way/99', capacity: 2 },
+        },
+        // OSM bay outside city centre extent -> excluded
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [-4.33, 55.88] },
+          properties: { source: 'osm', sourceId: 'way/outside' },
         },
       ],
     };
 
-    const filteredCouncil = filterLayerGeoJson('council-car-parks', council, 'multi-storey', SQUARE_LEZ);
-    expect(filteredCouncil.features).toHaveLength(1);
-    expect(filteredCouncil.features[0].properties?.NAME).toBe('SECC');
-
-    expect(filterLayerGeoJson('parking-meters', meters, 'multi-storey', SQUARE_LEZ).features).toHaveLength(0);
-    expect(filterLayerGeoJson('lez-zone', SQUARE_LEZ, 'multi-storey', SQUARE_LEZ).features).toHaveLength(1);
+    const merged = reconcileCityCentreOnStreetLayer(rawOnStreet, rawDisabledBays);
+    expect(merged?.features).toHaveLength(3);
+    const added = merged?.features[2];
+    expect(added?.properties?.source).toBe('osm');
+    expect(added?.properties?.sourceId).toBe('way/99');
+    expect(added?.properties?.type).toBe('disabled');
   });
 
   it('does not falsely mark car parks as Outside LEZ when LEZ boundary is unavailable', () => {
@@ -231,18 +199,15 @@ describe('spatial utilities', () => {
       ],
     };
 
-    const listWithoutLez = getCarParkList({ 'private-car-parks': mscp }, 'all', null);
+    const listWithoutLez = getCarParkList({ 'private-car-parks': mscp }, null);
     expect(listWithoutLez).toHaveLength(1);
     expect(listWithoutLez[0].insideLez).toBeNull();
 
     const listWithEmptyLez = getCarParkList(
       { 'private-car-parks': mscp, 'lez-zone': { type: 'FeatureCollection', features: [] } },
-      'all',
       null,
     );
     expect(listWithEmptyLez[0].insideLez).toBeNull();
-
-    expect(filterLayerGeoJson('private-car-parks', mscp, 'outside-lez', undefined).features).toHaveLength(0);
   });
 
   it('classifies inside and outside car parks accurately when a MultiPolygon LEZ boundary is loaded', () => {
@@ -288,7 +253,6 @@ describe('spatial utilities', () => {
 
     const items = getCarParkList(
       { 'lez-zone': multiPolyLez, 'private-car-parks': mscp },
-      'all',
       null,
     );
 
@@ -393,5 +357,185 @@ describe('spatial utilities', () => {
 
     expect(matched?.id).toBe('council-24');
     expect(matched?.name).toBe('Kelvingrove Rear (Renamed)');
+  });
+
+  it('detects and counts car parks with EV charging and Blue Badge bays after reconciliation', () => {
+    expect(hasEvCharging({ EV_spaces: 6 })).toBe(true);
+    expect(hasEvCharging({ EV_spaces: '4' })).toBe(true);
+    expect(hasEvCharging({ EV_spaces: 0 })).toBe(false);
+    expect(hasEvCharging({ EV_spaces: '0' })).toBe(false);
+    expect(hasEvCharging({ EV_spaces: null })).toBe(false);
+    expect(hasEvCharging({})).toBe(false);
+    expect(hasEvCharging(null)).toBe(false);
+
+    expect(hasDisabledSpaces({ Disabled: 4 })).toBe(true);
+    expect(hasDisabledSpaces({ Disabled: '2' })).toBe(true);
+    expect(hasDisabledSpaces({ Disabled: 0 })).toBe(false);
+    expect(hasDisabledSpaces({ Disabled: null })).toBe(false);
+    expect(hasDisabledSpaces(null)).toBe(false);
+
+    const rawCouncil: FeatureCollection = {
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [-4.2668, 55.8602] },
+          properties: { OBJECTID_1: 2, NAME: 'Cadogan Square' },
+        },
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [-4.2944, 55.8743] },
+          properties: { OBJECTID_1: 362, NAME: 'Ashton Road' },
+        },
+      ],
+    };
+
+    const rawMscp: FeatureCollection = {
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [-4.2668, 55.8602] },
+          properties: {
+            OBJECTID: 14,
+            Name: 'Cadogan Square',
+            Operator: 'City Parking',
+            EV_spaces: 6,
+            Disabled: 4,
+          },
+        },
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [-4.2497, 55.8639] },
+          properties: {
+            OBJECTID: 1,
+            Name: 'Buchanan Galleries',
+            Operator: 'Buchanan Galleries',
+            EV_spaces: 2,
+            Disabled: 68,
+          },
+        },
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [-4.25, 55.86] },
+          properties: {
+            OBJECTID: 2,
+            Name: 'Glasshouse NCP',
+            Operator: 'NCP',
+            EV_spaces: 0,
+            Disabled: 4,
+          },
+        },
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [-4.251, 55.861] },
+          properties: {
+            OBJECTID: 3,
+            Name: 'Basic Car Park',
+            Operator: 'NCP',
+            EV_spaces: 0,
+            Disabled: 0,
+          },
+        },
+      ],
+    };
+
+    const { councilFc, privateFc } = reconcileCarParkLayers(rawCouncil, rawMscp);
+    expect(countEvCarParks(councilFc)).toBe(1);
+    expect(countEvCarParks(privateFc)).toBe(1);
+    expect(countEvCarParks(undefined)).toBe(0);
+
+    expect(countDisabledCarParks(councilFc)).toBe(1);
+    expect(countDisabledCarParks(privateFc)).toBe(2);
+    expect(countDisabledCarParks(undefined)).toBe(0);
+
+    // Combined EV or Blue Badge count does not double-count sites that have both
+    expect(countCarParksWithFacilities(councilFc, { ev: true, disabled: true })).toBe(1);
+    expect(countCarParksWithFacilities(privateFc, { ev: true, disabled: true })).toBe(2);
+    expect(countCarParksWithFacilities(privateFc, { ev: false, disabled: false })).toBe(0);
+  });
+
+  it('determines whether a selected feature remains visible under layer visibility toggles', () => {
+    const baseVisibility: Record<LayerId, boolean> = {
+      'council-car-parks': false,
+      'private-car-parks': false,
+      'parking-meters': false,
+      'park-and-ride': false,
+      'ev-chargers': false,
+      'disabled-bays': false,
+      'lez-zone': false,
+      'city-centre-on-street-all': false,
+    };
+
+    const meter: ParkingMeter = {
+      kind: 'parking_meter',
+      id: 'meter-1',
+      layerId: 'parking-meters',
+      name: 'George Street Meter',
+      coordinates: [-4.25, 55.86],
+      street: 'George Street',
+      location: null,
+      sideOfStreet: null,
+      zone: null,
+      machineNumber: '1',
+      model: null,
+    };
+
+    const regularCarPark: CarPark = {
+      kind: 'car_park',
+      id: 'council-1',
+      layerId: 'council-car-parks',
+      name: 'Ashton Road',
+      coordinates: [-4.29, 55.87],
+      address: null,
+      postcode: null,
+      operator: 'Glasgow City Council',
+      ownership: 'Council',
+      controlType: 'Pay and Display',
+      nearbyLandmarks: null,
+      totalCapacity: 50,
+      disabledSpaces: 0,
+      evSpaces: 0,
+      infoUrl: null,
+      normalizedMatchKey: 'ashton road',
+    };
+
+    const disabledOnlyCarPark: CarPark = {
+      ...regularCarPark,
+      id: 'private-1',
+      layerId: 'private-car-parks',
+      name: 'Glasshouse NCP',
+      disabledSpaces: 4,
+      evSpaces: 0,
+      normalizedMatchKey: 'glasshouse ncp',
+    };
+
+    const evCarPark: CarPark = {
+      ...regularCarPark,
+      id: 'council-2',
+      name: 'Cadogan Square',
+      disabledSpaces: 4,
+      evSpaces: 6,
+      normalizedMatchKey: 'cadogan square',
+    };
+
+    // Standard layer toggled on vs off
+    expect(isFeatureVisible(meter, { ...baseVisibility, 'parking-meters': true })).toBe(true);
+    expect(isFeatureVisible(meter, baseVisibility)).toBe(false);
+
+    // Regular car park hides when its layer is toggled off, even if EV or Blue Badge is on
+    expect(isFeatureVisible(regularCarPark, { ...baseVisibility, 'council-car-parks': true })).toBe(true);
+    expect(isFeatureVisible(regularCarPark, { ...baseVisibility, 'ev-chargers': true })).toBe(false);
+    expect(isFeatureVisible(regularCarPark, { ...baseVisibility, 'disabled-bays': true })).toBe(false);
+
+    // Blue Badge car park stays visible while Blue Badge bays is on, hides when only EV is on
+    expect(isFeatureVisible(disabledOnlyCarPark, { ...baseVisibility, 'disabled-bays': true })).toBe(true);
+    expect(isFeatureVisible(disabledOnlyCarPark, { ...baseVisibility, 'ev-chargers': true })).toBe(false);
+    expect(isFeatureVisible(disabledOnlyCarPark, baseVisibility)).toBe(false);
+
+    // EV + Blue Badge car park stays visible while either layer is on, and hides once both are off
+    expect(isFeatureVisible(evCarPark, { ...baseVisibility, 'ev-chargers': true })).toBe(true);
+    expect(isFeatureVisible(evCarPark, { ...baseVisibility, 'disabled-bays': true })).toBe(true);
+    expect(isFeatureVisible(evCarPark, baseVisibility)).toBe(false);
   });
 });

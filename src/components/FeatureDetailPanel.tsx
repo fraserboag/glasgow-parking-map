@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  Accessibility,
   Building2,
   Car,
   Check,
@@ -14,6 +13,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import { WheelchairIcon } from './WheelchairIcon';
 import { LAYER_BY_ID } from '../config/layers';
 import {
   formatRelativeTimestamp,
@@ -214,11 +214,11 @@ export function FeatureDetailPanel({
                     <div className="text-[10px] text-slate-500">Total</div>
                   </div>
                   <div className="rounded-xl bg-slate-50 p-2 text-center">
-                    <Accessibility className="mx-auto h-4 w-4 text-sky-600" />
+                    <WheelchairIcon className="mx-auto h-4 w-4 text-sky-600" />
                     <div className="mt-0.5 text-sm font-bold text-slate-900">
                       {feature.disabledSpaces !== null ? feature.disabledSpaces : '-'}
                     </div>
-                    <div className="text-[10px] text-slate-500">Disabled</div>
+                    <div className="text-[10px] text-slate-500">Blue Badge</div>
                   </div>
                   <div className="rounded-xl bg-slate-50 p-2 text-center">
                     <Zap className="mx-auto h-4 w-4 text-emerald-600" />
@@ -284,13 +284,26 @@ export function FeatureDetailPanel({
                 <DetailRow label="Street" value={feature.street} />
                 <DetailRow label="Spaces" value={feature.spaces} />
                 <DetailRow label="Area" value={feature.area} />
-                <DetailRow
-                  label="Blue Badge Bay"
-                  value={feature.isDisabled ? 'Yes' : 'No'}
-                />
+                <DetailRow label="Access" value={feature.access} />
+                <DetailRow label="Operator" value={feature.operator} />
+                <DetailRow label="Max Stay" value={feature.maxStay} />
+                <DetailRow label="Fee" value={feature.fee} />
+                <DetailRow label="Surface" value={feature.surface} />
+                {!feature.isDisabled && <DetailRow label="Blue Badge Bay" value="No" />}
               </div>
-              <div className="mt-3">
+              <div className="mt-3 flex flex-wrap items-center gap-2">
                 <DirectionsLink coordinates={feature.coordinates} />
+                {feature.infoUrl && (
+                  <a
+                    href={feature.infoUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    View on OpenStreetMap
+                  </a>
+                )}
               </div>
             </>
           )}
@@ -415,7 +428,12 @@ export function FeatureDetailPanel({
         <div className="mt-3 flex items-center gap-1.5 border-t border-slate-100 pt-2.5 text-[10px] text-slate-400">
           <Building2 className="h-3 w-3" />
           <span>
-            Source: {layer?.sourceLabel ?? 'Glasgow City Council'} ({layer?.licenseLabel ?? 'OGL v3'})
+            Source:{' '}
+            {feature.kind === 'parking_bay' && feature.isCommunityMapped
+              ? 'OpenStreetMap (ODbL)'
+              : feature.kind === 'parking_bay' && feature.layerId === 'disabled-bays'
+                ? 'GlasgowGIS (OGL v3)'
+                : `${layer?.sourceLabel ?? 'Glasgow City Council'} (${layer?.licenseLabel ?? 'OGL v3'})`}
           </span>
         </div>
       </div>

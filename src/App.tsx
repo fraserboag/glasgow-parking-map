@@ -5,12 +5,17 @@ import { LayerSidebar } from './components/LayerSidebar';
 import { NearestCarParksCard } from './components/NearestCarParksCard';
 import { ParkingGuideModal, type PopularCarParkSpec } from './components/ParkingGuideModal';
 import { ParkingMap } from './components/ParkingMap';
-import { QuickFilterBar } from './components/QuickFilterBar';
 import { SearchBar } from './components/SearchBar';
 import { GLASGOW_CENTER, GLASGOW_DEFAULT_ZOOM, PARKING_LAYERS } from './config/layers';
 import { useParkingLayers } from './hooks/useParkingLayers';
-import type { CarPark, GeocodeResult, LayerId, ParkingFeature, QuickFilterId } from './types/parking';
-import { findCarParkByMatch, findFeatureById, getCarParkList } from './utils/spatial';
+import type { CarPark, GeocodeResult, LayerId, ParkingFeature } from './types/parking';
+import {
+  countCarParksWithFacilities,
+  findCarParkByMatch,
+  findFeatureById,
+  getCarParkList,
+  isFeatureVisible,
+} from './utils/spatial';
 import {
   buildShareUrl,
   inferLayerIdFromFeatureId,
@@ -44,9 +49,6 @@ export function App() {
   );
   const [isGuideOpen, setIsGuideOpen] = useState(false);
   const [showLandmarks, setShowLandmarks] = useState(true);
-  const [activeFilter, setActiveFilter] = useState<QuickFilterId>(
-    initialUrlState.filter ?? 'all',
-  );
   const [selectedFeature, setSelectedFeature] = useState<ParkingFeature | null>(null);
 
   const [viewport, setViewport] = useState({
@@ -76,9 +78,21 @@ export function App() {
 
   // Build deduplicated car park list (used by Nearest Car Parks card)
   const carParkItems = useMemo(
-    () => getCarParkList(layerData, activeFilter, referencePoint?.coords ?? null),
-    [activeFilter, layerData, referencePoint],
+    () => getCarParkList(layerData, referencePoint?.coords ?? null),
+    [layerData, referencePoint],
   );
+
+  // Count EV-equipped and/or Blue Badge car parks in each car park layer (for sidebar indicator)
+  const filteredCarParkCounts = useMemo(() => {
+    const facilities = {
+      ev: visibility['ev-chargers'],
+      disabled: visibility['disabled-bays'],
+    };
+    return {
+      'council-car-parks': countCarParksWithFacilities(layerData['council-car-parks'], facilities),
+      'private-car-parks': countCarParksWithFacilities(layerData['private-car-parks'], facilities),
+    };
+  }, [layerData, visibility]);
 
   // Ensure the layer for a deep-linked ?selected=<id> feature is enabled and loaded
   useEffect(() => {
@@ -127,6 +141,13 @@ export function App() {
     }
   }, [initialUrlState.selectedId, layerData, liveByMatchKey, loadStates]);
 
+  // Deselect the active feature if its layer is deselected and it is no longer visible on the map
+  useEffect(() => {
+    if (selectedFeature && !isFeatureVisible(selectedFeature, visibility)) {
+      setSelectedFeature(null);
+    }
+  }, [selectedFeature, visibility]);
+
   // Update document title when inspecting a specific feature
   useEffect(() => {
     document.title = selectedFeature
@@ -156,7 +177,6 @@ export function App() {
       !hasInitialUrlParams &&
       isDefaultViewport &&
       isDefaultLayers &&
-      activeFilter === 'all' &&
       !effectiveSelectedId
     ) {
       return;
@@ -167,34 +187,15 @@ export function App() {
       lng: viewport.lng,
       zoom: viewport.zoom,
       layers: activeLayers,
-      filter: activeFilter,
       selectedId: effectiveSelectedId,
     });
   }, [
-    activeFilter,
     hasInitialUrlParams,
     initialUrlState.selectedId,
     selectedFeature?.id,
     viewport,
     visibility,
   ]);
-
-  const handleSelectFilter = useCallback(
-    (filter: QuickFilterId) => {
-      setActiveFilter(filter);
-      if (filter === 'outside-lez') {
-        ensureLayerVisible('lez-zone');
-      } else if (filter === 'multi-storey') {
-        ensureLayerVisible('council-car-parks');
-        ensureLayerVisible('private-car-parks');
-      } else if (filter === 'ev') {
-        ensureLayerVisible('ev-chargers');
-        ensureLayerVisible('council-car-parks');
-        ensureLayerVisible('private-car-parks');
-      }
-    },
-    [ensureLayerVisible],
-  );
 
   const handleSelectLocation = useCallback((result: GeocodeResult) => {
     setFlyToTarget({
@@ -285,11 +286,10 @@ export function App() {
         lng: feature.coordinates ? feature.coordinates[0] : viewport.lng,
         zoom: feature.coordinates ? (feature.kind === 'parking_zone' ? 13.5 : 16) : viewport.zoom,
         layers: shareLayers,
-        filter: activeFilter,
         selectedId: feature.id,
       });
     },
-    [activeFilter, viewport.lat, viewport.lng, viewport.zoom, visibility],
+    [viewport.lat, viewport.lng, viewport.zoom, visibility],
   );
 
   const handleSelectPopularCarPark = useCallback(
@@ -302,12 +302,6 @@ export function App() {
       const matched = findCarParkByMatch(layerData, target);
       if (matched) {
         setPendingPopularCarPark(null);
-        if (
-          activeFilter !== 'all' &&
-          !carParkItems.some((item) => item.carPark.id === matched.id)
-        ) {
-          setActiveFilter('all');
-        }
         handleSelectCarPark(matched);
         return;
       }
@@ -320,7 +314,7 @@ export function App() {
         zoom: 16,
       });
     },
-    [activeFilter, carParkItems, ensureLayerVisible, handleSelectCarPark, layerData],
+    [ensureLayerVisible, handleSelectCarPark, layerData],
   );
 
   // Resolve a popular car park selection if its layer was still loading when clicked
@@ -330,12 +324,6 @@ export function App() {
     const matched = findCarParkByMatch(layerData, pendingPopularCarPark);
     if (matched) {
       setPendingPopularCarPark(null);
-      if (
-        activeFilter !== 'all' &&
-        !carParkItems.some((item) => item.carPark.id === matched.id)
-      ) {
-        setActiveFilter('all');
-      }
       handleSelectCarPark(matched);
       return;
     }
@@ -344,7 +332,7 @@ export function App() {
     if (layerStatus === 'loaded' || layerStatus === 'error') {
       setPendingPopularCarPark(null);
     }
-  }, [activeFilter, carParkItems, handleSelectCarPark, layerData, loadStates, pendingPopularCarPark]);
+  }, [handleSelectCarPark, layerData, loadStates, pendingPopularCarPark]);
 
   const activeLayerCount = Object.values(visibility).filter(Boolean).length;
 
@@ -355,6 +343,7 @@ export function App() {
         onClose={() => setIsSidebarOpen(false)}
         visibility={visibility}
         loadStates={loadStates}
+        filteredCarParkCounts={filteredCarParkCounts}
         onToggleLayer={toggleLayer}
         onRetryLayer={retryLayer}
         showLandmarks={showLandmarks}
@@ -363,9 +352,9 @@ export function App() {
       />
 
       <main className="relative flex-1 overflow-hidden">
-        {/* Top-left floating toolbar: Layer drawer, Search, Locate + Quick Filters */}
-        <div className="pointer-events-none absolute inset-x-0 top-3 z-20 flex flex-col gap-2 sm:left-4 sm:right-14 sm:top-4">
-          <div className="flex items-start gap-2 px-3 sm:px-0">
+        {/* Top-left floating toolbar: Layer drawer, Search, Locate */}
+        <div className="pointer-events-none absolute inset-x-0 top-3 z-20 px-3 sm:left-4 sm:right-14 sm:top-4 sm:px-0">
+          <div className="flex items-start gap-2">
             {!isSidebarOpen && (
               <button
                 type="button"
@@ -391,10 +380,6 @@ export function App() {
               />
             </div>
           </div>
-
-          <div className="pointer-events-auto w-full sm:w-fit sm:max-w-full">
-            <QuickFilterBar activeFilter={activeFilter} onSelectFilter={handleSelectFilter} />
-          </div>
         </div>
 
         <ParkingMap
@@ -407,7 +392,6 @@ export function App() {
           visibility={visibility}
           showLandmarks={showLandmarks}
           layerData={layerData}
-          activeFilter={activeFilter}
           liveByMatchKey={liveByMatchKey}
           selectedFeature={selectedFeature}
           onSelectFeature={handleSelectFeature}

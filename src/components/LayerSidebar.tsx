@@ -7,6 +7,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import { WheelchairIcon } from './WheelchairIcon';
 import { CATEGORY_LABELS, PARKING_LAYERS } from '../config/layers';
 import { GLASGOW_LANDMARKS } from '../config/landmarks';
 import type { LayerCategory, LayerConfig, LayerId, LayerLoadState } from '../types/parking';
@@ -16,6 +17,10 @@ interface LayerSidebarProps {
   onClose: () => void;
   visibility: Record<LayerId, boolean>;
   loadStates: Record<LayerId, LayerLoadState>;
+  filteredCarParkCounts: {
+    'council-car-parks': number;
+    'private-car-parks': number;
+  };
   onToggleLayer: (id: LayerId) => void;
   onRetryLayer: (id: LayerId) => void;
   showLandmarks: boolean;
@@ -58,6 +63,17 @@ function LegendSwatch({ layer }: { layer: LayerConfig }) {
       </span>
     );
   }
+  if (layer.id === 'disabled-bays') {
+    return (
+      <span
+        className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 border-white text-white shadow-sm ring-1 ring-slate-900/10"
+        style={{ backgroundColor: layer.color }}
+        aria-hidden="true"
+      >
+        <WheelchairIcon className="h-2.5 w-2.5" />
+      </span>
+    );
+  }
 
   const badgeChar = layer.category === 'car-parks' ? 'P' : '';
 
@@ -77,6 +93,7 @@ export function LayerSidebar({
   onClose,
   visibility,
   loadStates,
+  filteredCarParkCounts,
   onToggleLayer,
   onRetryLayer,
   showLandmarks,
@@ -155,6 +172,22 @@ export function LayerSidebar({
                   {layers.map((layer) => {
                     const checked = visibility[layer.id];
                     const state = loadStates[layer.id];
+                    const isCarParkLayer =
+                      layer.id === 'council-car-parks' || layer.id === 'private-car-parks';
+                    const showEvFilter = isCarParkLayer && !checked && visibility['ev-chargers'];
+                    const showDisabledFilter =
+                      isCarParkLayer && !checked && visibility['disabled-bays'];
+                    const isFacilityFiltered = showEvFilter || showDisabledFilter;
+                    const filteredCount =
+                      layer.id === 'council-car-parks' || layer.id === 'private-car-parks'
+                        ? filteredCarParkCounts[layer.id]
+                        : 0;
+                    const facilityLabel =
+                      showEvFilter && showDisabledFilter
+                        ? `Showing ${filteredCount} with EV / Blue Badge`
+                        : showEvFilter
+                          ? `Showing ${filteredCount} with EV charging`
+                          : `Showing ${filteredCount} with Blue Badge bays`;
 
                     return (
                       <div
@@ -162,7 +195,13 @@ export function LayerSidebar({
                         className={`rounded-xl border p-2.5 transition ${
                           checked
                             ? 'border-slate-200 bg-white shadow-xs'
-                            : 'border-transparent bg-slate-50/70 hover:bg-slate-100/70'
+                            : showEvFilter && showDisabledFilter
+                              ? 'border-teal-200/80 bg-teal-50/40 hover:bg-teal-50/70'
+                              : showEvFilter
+                                ? 'border-emerald-200/80 bg-emerald-50/40 hover:bg-emerald-50/70'
+                                : showDisabledFilter
+                                  ? 'border-sky-200/80 bg-sky-50/40 hover:bg-sky-50/70'
+                                  : 'border-transparent bg-slate-50/70 hover:bg-slate-100/70'
                         }`}
                       >
                         <label className="flex cursor-pointer items-start gap-2.5">
@@ -194,8 +233,11 @@ export function LayerSidebar({
                                 {state.status === 'loaded' && (
                                   <div className="flex w-full items-center justify-between gap-2">
                                     <span className="text-slate-400">
-                                      {state.featureCount.toLocaleString()}{' '}
-                                      {state.featureCount === 1 ? 'location' : 'locations'}
+                                      {checked
+                                        ? `${state.featureCount.toLocaleString()} ${state.featureCount === 1 ? 'location' : 'locations'}`
+                                        : isFacilityFiltered && filteredCount > 0
+                                          ? facilityLabel
+                                          : `${state.featureCount.toLocaleString()} ${state.featureCount === 1 ? 'location' : 'locations'}`}
                                     </span>
                                     {state.isFallback && (
                                       <span className="inline-flex items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 font-medium text-amber-700">
@@ -235,6 +277,26 @@ export function LayerSidebar({
                                 )}
                               </div>
                             )}
+                            {isFacilityFiltered &&
+                              state.status === 'loaded' &&
+                              !state.isFallback &&
+                              filteredCount > 0 && (
+                                <div
+                                  className={`mt-1 flex items-center gap-1 text-[10px] font-medium ${
+                                    showEvFilter && showDisabledFilter
+                                      ? 'text-teal-700'
+                                      : showEvFilter
+                                        ? 'text-emerald-700'
+                                        : 'text-sky-700'
+                                  }`}
+                                >
+                                  {showEvFilter && <Zap className="h-2.5 w-2.5 shrink-0 fill-current" />}
+                                  {showDisabledFilter && (
+                                    <WheelchairIcon className="h-2.5 w-2.5 shrink-0" />
+                                  )}
+                                  <span>{facilityLabel}</span>
+                                </div>
+                              )}
                             {layer.id === 'ev-chargers' && checked && (
                               <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[10px] text-slate-500">
                                 <span className="inline-flex items-center gap-1">
@@ -295,35 +357,41 @@ export function LayerSidebar({
           })}
         </div>
 
-        {/* Footer & Open Government Licence Attribution */}
+        {/* Footer & Data Attribution */}
         <footer className="border-t border-slate-200 bg-slate-50 px-4 py-3 text-[10px] leading-relaxed text-slate-500">
           <p>
-            Contains Glasgow City Council public sector information licensed under the{' '}
+            Data: Glasgow City Council (
             <a
               href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
               target="_blank"
               rel="noreferrer"
-              className="font-medium text-blue-700 underline hover:text-blue-900"
+              className="underline transition hover:text-slate-700"
             >
-              Open Government Licence v3.0
+              OGL v3.0
             </a>
-            .
-          </p>
-          <p className="mt-1 text-slate-400">
-            EV chargers via{' '}
+            ),{' '}
             <a
               href="https://openchargemap.org/"
               target="_blank"
               rel="noreferrer"
-              className="underline transition hover:text-slate-600"
+              className="underline transition hover:text-slate-700"
             >
               Open Charge Map
             </a>{' '}
-            (CC BY 4.0) · Basemap © OpenStreetMap contributors, © CARTO ·{' '}
+            (CC BY 4.0), ©{' '}
+            <a
+              href="https://www.openstreetmap.org/copyright"
+              target="_blank"
+              rel="noreferrer"
+              className="underline transition hover:text-slate-700"
+            >
+              OpenStreetMap
+            </a>{' '}
+            (ODbL) &amp; © CARTO ·{' '}
             <button
               type="button"
               onClick={onOpenGuide}
-              className="cursor-pointer underline transition hover:text-slate-600"
+              className="inline cursor-pointer underline transition hover:text-slate-700"
             >
               Parking Guide &amp; FAQ
             </button>

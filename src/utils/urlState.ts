@@ -1,23 +1,13 @@
 import { GLASGOW_MAX_BOUNDS, LAYER_BY_ID } from '../config/layers';
-import type { LayerId, QuickFilterId } from '../types/parking';
+import type { LayerId } from '../types/parking';
 
 export interface UrlMapState {
   lat?: number;
   lng?: number;
   zoom?: number;
   layers?: LayerId[];
-  filter?: QuickFilterId;
   selectedId?: string;
 }
-
-const VALID_FILTERS = new Set<QuickFilterId>([
-  'all',
-  'multi-storey',
-  'disabled',
-  'ev',
-  'council',
-  'outside-lez',
-]);
 
 export function readUrlState(): UrlMapState {
   if (typeof window === 'undefined') return {};
@@ -52,11 +42,6 @@ export function readUrlState(): UrlMapState {
     state.layers = parsed;
   }
 
-  const filterParam = params.get('filter') as QuickFilterId | null;
-  if (filterParam && VALID_FILTERS.has(filterParam)) {
-    state.filter = filterParam;
-  }
-
   const selected = params.get('selected')?.trim();
   if (selected) {
     state.selectedId = selected;
@@ -70,6 +55,7 @@ const FEATURE_ID_PREFIX_TO_LAYER: Array<[prefix: string, layerId: LayerId]> = [
   ['private-', 'private-car-parks'],
   ['meter-', 'parking-meters'],
   ['cc-space-', 'city-centre-on-street-all'],
+  ['disabled-bay-', 'disabled-bays'],
   ['pnr-', 'park-and-ride'],
   ['ev-', 'ev-chargers'],
   ['lez-', 'lez-zone'],
@@ -99,9 +85,6 @@ export function buildUrlQuery(state: UrlMapState): string {
   }
   if (state.layers) {
     params.set('layers', state.layers.join(','));
-  }
-  if (state.filter && state.filter !== 'all') {
-    params.set('filter', state.filter);
   }
   if (state.selectedId) {
     params.set('selected', state.selectedId);

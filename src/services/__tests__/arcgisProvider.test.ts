@@ -125,6 +125,54 @@ describe('arcgisProvider', () => {
       expect(mscp.ownership).toBe('Private');
       expect(mscp.normalizedMatchKey).toBe('buchanan galleries');
     }
+
+    const osmBay = normalizeFeature(
+      'disabled-bays',
+      {
+        osmId: 'way/987654',
+        name: null,
+        street: 'Byres Road',
+        capacity: 2,
+        access: 'customers',
+        parkingType: 'street_side',
+        osmUrl: 'https://www.openstreetmap.org/way/987654',
+      },
+      [-4.296, 55.875],
+    );
+
+    expect(osmBay.kind).toBe('parking_bay');
+    if (osmBay.kind === 'parking_bay') {
+      expect(osmBay.id).toBe('disabled-bay-way-987654');
+      expect(osmBay.name).toBe('Blue Badge Bay (Byres Road)');
+      expect(osmBay.bayType).toBe('Street Side Blue Badge Bay');
+      expect(osmBay.spaces).toBe(2);
+      expect(osmBay.isDisabled).toBe(true);
+      expect(osmBay.isCommunityMapped).toBe(true);
+      expect(osmBay.access).toBe('Customers');
+      expect(osmBay.infoUrl).toBe('https://www.openstreetmap.org/way/987654');
+    }
+
+    const councilBay = normalizeFeature(
+      'disabled-bays',
+      {
+        source: 'council',
+        sourceId: 'gcc/117',
+        name: 'Blue Badge On-Street Space',
+        capacity: 1,
+        area: 'Glasgow City Centre',
+        operator: 'Glasgow City Council',
+      },
+      [-4.252, 55.861],
+    );
+
+    expect(councilBay.kind).toBe('parking_bay');
+    if (councilBay.kind === 'parking_bay') {
+      expect(councilBay.id).toBe('disabled-bay-gcc-117');
+      expect(councilBay.name).toBe('Blue Badge On-Street Space');
+      expect(councilBay.area).toBe('Glasgow City Centre');
+      expect(councilBay.isDisabled).toBe(true);
+      expect(councilBay.isCommunityMapped).toBe(false);
+    }
   });
 
   it('serves snapshot immediately and dynamically updates when background live data differs', async () => {

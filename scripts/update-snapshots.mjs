@@ -58,11 +58,23 @@ const LAYERS = [
     file: 'ev-chargers.geojson',
     provider: 'ocm',
   },
+  {
+    id: 'disabled-bays',
+    file: 'disabled-bays.geojson',
+    provider: 'osm-disabled',
+  },
 ];
 
 const OCM_GLASGOW_BBOX = '(56.04,-4.65),(55.68,-3.85)';
 const OCM_EXCLUDED_USAGE_IDS = new Set([2, 3]);
 const OCM_EXCLUDED_STATUS_IDS = new Set([200]);
+
+const OSM_DISABLED_BBOX = '55.75,-4.45,55.95,-4.05';
+const OVERPASS_ENDPOINTS = [
+  'https://overpass.kumi.systems/api/interpreter',
+  'https://overpass-api.de/api/interpreter',
+];
+const OSM_EXCLUDED_ACCESS = new Set(['private', 'no']);
 
 const MAX_PAGES = 15;
 const REQUEST_TIMEOUT_MS = 25_000;
@@ -218,9 +230,175 @@ async function fetchOcmDirect() {
   return { type: 'FeatureCollection', features };
 }
 
+function parsePositiveInt(val) {
+  if (typeof val === 'number' && Number.isFinite(val) && val > 0) return Math.floor(val);
+  if (typeof val === 'string') {
+    const parsed = Number.parseInt(val.trim(), 10);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return null;
+}
+
+function distanceMeters(a, b) {
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const dLat = toRad(b[1] - a[1]);
+  const dLng = toRad(b[0] - a[0]);
+  const sinLat = Math.sin(dLat / 2);
+  const sinLng = Math.sin(dLng / 2);
+  const h = sinLat * sinLat + Math.cos(toRad(a[1])) * Math.cos(toRad(b[1])) * sinLng * sinLng;
+  return 2 * 6_371_000 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+async function fetchCouncilDisabledBays() {
+  const url =
+    'https://services2.arcgis.com/Ne8d9gKn5SJ3eAaw/arcgis/rest/services/Parking_spaces_city_centre/FeatureServer/2';
+  const params = new URLSearchParams({
+    where: "type = 'disabled' OR disabled = '1'",
+    outFields: '*',
+    outSR: '4326',
+    f: 'geojson',
+    resultRecordCount: '1000',
+  });
+  const res = await fetch(`${url}/query?${params.toString()}`, {
+    headers: {
+      Accept: 'application/json',
+      'User-Agent': 'GlasgowParkingMapSnapshotBot/1.0',
+    },
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+  if (!res.ok) throw new Error(`Council disabled bays HTTP ${res.status}`);
+  const json = await res.json();
+  if (json.type !== 'FeatureCollection' || !Array.isArray(json.features)) {
+    throw new Error('Invalid council disabled bays GeoJSON');
+  }
+
+  const out = [];
+  for (const ft of json.features) {
+    const coords = ft.geometry?.coordinates;
+    if (ft.geometry?.type !== 'Point' || !Array.isArray(coords) || coords.length < 2) continue;
+    const props = ft.properties ?? {};
+    const objId = props.OBJECTID ?? props.Id ?? out.length + 1;
+    const sourceId = `gcc/${objId}`;
+    out.push({
+      type: 'Feature',
+      id: sourceId,
+      geometry: {
+        type: 'Point',
+        coordinates: [Math.round(coords[0] * 1e7) / 1e7, Math.round(coords[1] * 1e7) / 1e7],
+      },
+      properties: {
+        source: 'council',
+        sourceId,
+        name: 'Blue Badge On-Street Space',
+        street: null,
+        capacity: parsePositiveInt(props.total) ?? 1,
+        area: 'Glasgow City Centre',
+        access: null,
+        surface: null,
+        parkingType: 'on_street',
+        fee: null,
+        maxstay: null,
+        operator: 'Glasgow City Council',
+        osmUrl: null,
+      },
+    });
+  }
+  return out;
+}
+
+async function fetchOsmDisabledDirect() {
+  const query = `[out:json][timeout:25];nwr["amenity"="parking_space"]["parking_space"="disabled"](${OSM_DISABLED_BBOX});out center;`;
+  const body = new URLSearchParams({ data: query }).toString();
+  const councilPromise = fetchCouncilDisabledBays().catch(() => []);
+  let lastError = new Error('Overpass API unavailable');
+
+  for (const endpoint of OVERPASS_ENDPOINTS) {
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded; charset=utf-8',
+          Accept: 'application/json',
+          'User-Agent': 'GlasgowParkingMapSnapshotBot/1.0',
+        },
+        body,
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+      if (!res.ok) {
+        lastError = new Error(`Overpass HTTP ${res.status}`);
+        continue;
+      }
+      const json = await res.json();
+      if (!Array.isArray(json.elements) || json.elements.length === 0) {
+        lastError = new Error('Empty Overpass payload');
+        continue;
+      }
+
+      const councilFeatures = await councilPromise;
+      const councilCoords = councilFeatures.map((f) => f.geometry.coordinates);
+      const osmFeatures = [];
+
+      for (const el of json.elements) {
+        if ((el.type !== 'node' && el.type !== 'way' && el.type !== 'relation') || typeof el.id !== 'number') {
+          continue;
+        }
+        const tags = el.tags ?? {};
+        const access = cleanStr(tags.access);
+        if (access && OSM_EXCLUDED_ACCESS.has(access.toLowerCase())) continue;
+        const lat = el.center?.lat ?? el.lat;
+        const lon = el.center?.lon ?? el.lon;
+        if (typeof lat !== 'number' || typeof lon !== 'number') continue;
+
+        const pt = [Math.round(lon * 1e7) / 1e7, Math.round(lat * 1e7) / 1e7];
+        if (councilCoords.some((cc) => distanceMeters(pt, cc) < 20)) continue;
+
+        const osmId = `${el.type}/${el.id}`;
+        const capacity =
+          parsePositiveInt(tags['capacity:disabled']) ?? parsePositiveInt(tags.capacity) ?? 1;
+        osmFeatures.push({
+          type: 'Feature',
+          id: osmId,
+          geometry: {
+            type: 'Point',
+            coordinates: pt,
+          },
+          properties: {
+            source: 'osm',
+            sourceId: osmId,
+            osmId,
+            name: cleanStr(tags.name),
+            street: cleanStr(tags['addr:street']),
+            capacity,
+            area: 'Greater Glasgow',
+            access,
+            surface: cleanStr(tags.surface),
+            parkingType: cleanStr(tags.parking),
+            fee: cleanStr(tags.fee),
+            maxstay: cleanStr(tags.maxstay),
+            operator: cleanStr(tags.operator),
+            osmUrl: `https://www.openstreetmap.org/${el.type}/${el.id}`,
+          },
+        });
+      }
+
+      if (osmFeatures.length === 0) {
+        lastError = new Error('Empty OSM disabled bays FeatureCollection');
+        continue;
+      }
+      return { type: 'FeatureCollection', features: [...councilFeatures, ...osmFeatures] };
+    } catch (err) {
+      lastError = err instanceof Error ? err : new Error(String(err));
+    }
+  }
+  throw lastError;
+}
+
 async function fetchLayerDirect(layer) {
   if (layer.provider === 'ocm') {
     return fetchOcmDirect();
+  }
+  if (layer.provider === 'osm-disabled') {
+    return fetchOsmDisabledDirect();
   }
   const allFeatures = [];
   let offset = 0;

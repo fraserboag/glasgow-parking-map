@@ -7,7 +7,10 @@ import {
   type LiveAvailabilityRecord,
 } from '../services/liveAvailabilityProvider';
 import type { LayerId, LayerLoadState, LiveAvailability } from '../types/parking';
-import { reconcileCarParkLayers } from '../utils/spatial';
+import {
+  reconcileCarParkLayers,
+  reconcileCityCentreOnStreetLayer,
+} from '../utils/spatial';
 
 type VisibilityMap = Record<LayerId, boolean>;
 type DataMap = Partial<Record<LayerId, FeatureCollection>>;
@@ -56,10 +59,15 @@ export function useParkingLayers(initialLayers?: LayerId[]) {
       rawLayerData['council-car-parks'],
       rawLayerData['private-car-parks'],
     );
+    const onStreetFc = reconcileCityCentreOnStreetLayer(
+      rawLayerData['city-centre-on-street-all'],
+      rawLayerData['disabled-bays'],
+    );
     const nextData: DataMap = {
       ...rawLayerData,
       ...(councilFc ? { 'council-car-parks': councilFc } : {}),
       ...(privateFc ? { 'private-car-parks': privateFc } : {}),
+      ...(onStreetFc ? { 'city-centre-on-street-all': onStreetFc } : {}),
     };
     const nextStates: LoadStateMap = {
       ...rawLoadStates,
@@ -68,6 +76,14 @@ export function useParkingLayers(initialLayers?: LayerId[]) {
             'private-car-parks': {
               ...rawLoadStates['private-car-parks'],
               featureCount: privateFc.features.length,
+            },
+          }
+        : {}),
+      ...(onStreetFc
+        ? {
+            'city-centre-on-street-all': {
+              ...rawLoadStates['city-centre-on-street-all'],
+              featureCount: onStreetFc.features.length,
             },
           }
         : {}),
@@ -135,10 +151,18 @@ export function useParkingLayers(initialLayers?: LayerId[]) {
   }, []);
 
   // Load all initially visible layers independently on mount, plus `lez-zone`
-  // so LEZ classification is available for Nearest Car Parks and filters even if the overlay is hidden.
+  // so LEZ classification is available for Nearest Car Parks even if the overlay is hidden.
+  // Also preload car park layers when `ev-chargers` or `disabled-bays` is visible so
+  // car parks with EV charging or Blue Badge bays can be shown.
   useEffect(() => {
     PARKING_LAYERS.forEach((layer) => {
-      if (visibility[layer.id] || layer.id === 'lez-zone') {
+      if (
+        visibility[layer.id] ||
+        layer.id === 'lez-zone' ||
+        (layer.id === 'disabled-bays' && visibility['city-centre-on-street-all']) ||
+        ((layer.id === 'council-car-parks' || layer.id === 'private-car-parks') &&
+          (visibility['ev-chargers'] || visibility['disabled-bays']))
+      ) {
         void loadLayer(layer.id);
       }
     });
@@ -177,8 +201,25 @@ export function useParkingLayers(initialLayers?: LayerId[]) {
       if (!layerData[layerId] && loadStates[layerId].status !== 'loading') {
         void loadLayer(layerId);
       }
+      if (
+        layerId === 'city-centre-on-street-all' &&
+        !rawLayerData['disabled-bays'] &&
+        rawLoadStates['disabled-bays'].status !== 'loading'
+      ) {
+        void loadLayer('disabled-bays');
+      }
+      if (layerId === 'ev-chargers' || layerId === 'disabled-bays') {
+        for (const carParkLayerId of ['council-car-parks', 'private-car-parks'] as const) {
+          if (
+            !rawLayerData[carParkLayerId] &&
+            rawLoadStates[carParkLayerId].status !== 'loading'
+          ) {
+            void loadLayer(carParkLayerId);
+          }
+        }
+      }
     },
-    [layerData, loadLayer, loadStates],
+    [layerData, loadLayer, loadStates, rawLayerData, rawLoadStates],
   );
 
   const toggleLayer = useCallback(
@@ -188,10 +229,28 @@ export function useParkingLayers(initialLayers?: LayerId[]) {
         if (nextVisible && !layerData[layerId] && loadStates[layerId].status !== 'loading') {
           void loadLayer(layerId);
         }
+        if (
+          nextVisible &&
+          layerId === 'city-centre-on-street-all' &&
+          !rawLayerData['disabled-bays'] &&
+          rawLoadStates['disabled-bays'].status !== 'loading'
+        ) {
+          void loadLayer('disabled-bays');
+        }
+        if (nextVisible && (layerId === 'ev-chargers' || layerId === 'disabled-bays')) {
+          for (const carParkLayerId of ['council-car-parks', 'private-car-parks'] as const) {
+            if (
+              !rawLayerData[carParkLayerId] &&
+              rawLoadStates[carParkLayerId].status !== 'loading'
+            ) {
+              void loadLayer(carParkLayerId);
+            }
+          }
+        }
         return { ...prev, [layerId]: nextVisible };
       });
     },
-    [layerData, loadLayer, loadStates],
+    [layerData, loadLayer, loadStates, rawLayerData, rawLoadStates],
   );
 
   const retryLayer = useCallback(
