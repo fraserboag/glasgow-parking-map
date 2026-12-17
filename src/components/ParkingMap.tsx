@@ -5,6 +5,7 @@ import type { FeatureCollection } from 'geojson';
 import {
   GLASGOW_CENTER,
   GLASGOW_DEFAULT_ZOOM,
+  GLASGOW_MAX_BOUNDS,
   PARKING_LAYERS,
 } from '../config/layers';
 import { GLASGOW_LANDMARKS_GEOJSON } from '../config/landmarks';
@@ -106,6 +107,7 @@ export function ParkingMap({
         zoom: initialZoom ?? GLASGOW_DEFAULT_ZOOM,
         minZoom: 10,
         maxZoom: 19,
+        maxBounds: GLASGOW_MAX_BOUNDS,
         attributionControl: false,
       });
     } catch {

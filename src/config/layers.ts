@@ -2,6 +2,15 @@ import type { LayerConfig } from '../types/parking';
 
 export const GLASGOW_CENTER: [number, number] = [-4.2518, 55.8642];
 export const GLASGOW_DEFAULT_ZOOM = 13;
+/**
+ * Maximum pannable map bounds [[west, south], [east, north]] covering Greater Glasgow
+ * with a ~20–25 km buffer around the city centre so users in outer suburbs can still
+ * centre the map on their location while preventing unrestricted panning.
+ */
+export const GLASGOW_MAX_BOUNDS: [[number, number], [number, number]] = [
+  [-4.65, 55.68],
+  [-3.85, 56.04],
+];
 
 export const PARKING_LAYERS: LayerConfig[] = [
   {

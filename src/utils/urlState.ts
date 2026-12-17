@@ -1,4 +1,4 @@
-import { LAYER_BY_ID } from '../config/layers';
+import { GLASGOW_MAX_BOUNDS, LAYER_BY_ID } from '../config/layers';
 import type { LayerId, QuickFilterId } from '../types/parking';
 
 export interface UrlMapState {
@@ -27,7 +27,15 @@ export function readUrlState(): UrlMapState {
   const lat = Number(params.get('lat'));
   const lng = Number(params.get('lng'));
   const zoom = Number(params.get('z'));
-  if (Number.isFinite(lat) && Number.isFinite(lng) && lat > 55 && lat < 57 && lng > -5.5 && lng < -3) {
+  const [[minLng, minLat], [maxLng, maxLat]] = GLASGOW_MAX_BOUNDS;
+  if (
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    lat >= minLat &&
+    lat <= maxLat &&
+    lng >= minLng &&
+    lng <= maxLng
+  ) {
     state.lat = lat;
     state.lng = lng;
   }
