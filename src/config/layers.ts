@@ -52,6 +52,7 @@ export const PARKING_LAYERS: LayerConfig[] = [
     description: 'Pay & display machines with their parking zone name',
     category: 'on-street',
     url: 'https://services2.arcgis.com/Ne8d9gKn5SJ3eAaw/arcgis/rest/services/ParkingMeters/FeatureServer/0',
+    fallbackUrl: '/data/fallback/parking-meters.geojson',
     geometryType: 'point',
     color: '#d97706', // Amber 600
     strokeColor: '#ffffff',
@@ -66,6 +67,7 @@ export const PARKING_LAYERS: LayerConfig[] = [
     description: 'Full city centre inventory of on-street parking spaces',
     category: 'on-street',
     url: 'https://services2.arcgis.com/Ne8d9gKn5SJ3eAaw/arcgis/rest/services/Parking_spaces_city_centre/FeatureServer/2',
+    fallbackUrl: '/data/fallback/city-centre-on-street-all.geojson',
     geometryType: 'point',
     color: '#7c3aed', // Violet 600
     strokeColor: '#ffffff',
@@ -95,6 +97,7 @@ export const PARKING_LAYERS: LayerConfig[] = [
     description: 'Current rail and subway Park & Ride facilities across Glasgow',
     category: 'ev-transit',
     url: 'https://services2.arcgis.com/Ne8d9gKn5SJ3eAaw/arcgis/rest/services/Park_and_Ride/FeatureServer/3',
+    fallbackUrl: '/data/fallback/park-and-ride.geojson',
     geometryType: 'point',
     color: '#0f766e', // Teal 700
     strokeColor: '#ffffff',

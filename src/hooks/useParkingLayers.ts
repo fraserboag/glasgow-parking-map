@@ -42,6 +42,14 @@ export function useParkingLayers(initialLayers?: LayerId[]) {
   const [rawLoadStates, setRawLoadStates] = useState<LoadStateMap>(buildInitialLoadStates);
   const [liveByMatchKey, setLiveByMatchKey] = useState<Map<string, LiveAvailability>>(new Map());
   const inFlightRef = useRef<Set<LayerId>>(new Set());
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const { layerData, loadStates } = useMemo(() => {
     const { councilFc, privateFc } = reconcileCarParkLayers(
@@ -79,7 +87,26 @@ export function useParkingLayers(initialLayers?: LayerId[]) {
     }));
 
     try {
-      const { data: geojson, isFallback } = await fetchLayerGeoJson(config, undefined, bypassCache);
+      const { data: geojson, isFallback } = await fetchLayerGeoJson(
+        config,
+        undefined,
+        bypassCache,
+        (updatedGeoJson) => {
+          if (!isMountedRef.current) return;
+          setRawLayerData((prev) => ({ ...prev, [layerId]: updatedGeoJson }));
+          setRawLoadStates((prev) => ({
+            ...prev,
+            [layerId]: {
+              ...prev[layerId],
+              status: 'loaded',
+              featureCount: updatedGeoJson.features.length,
+              lastFetched: new Date().toISOString(),
+              isFallback: false,
+            },
+          }));
+        },
+      );
+      if (!isMountedRef.current) return;
       setRawLayerData((prev) => ({ ...prev, [layerId]: geojson }));
       setRawLoadStates((prev) => ({
         ...prev,
@@ -91,6 +118,7 @@ export function useParkingLayers(initialLayers?: LayerId[]) {
         },
       }));
     } catch (err) {
+      if (!isMountedRef.current) return;
       const message = err instanceof Error ? err.message : 'Failed to load layer';
       setRawLoadStates((prev) => ({
         ...prev,

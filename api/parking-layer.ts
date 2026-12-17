@@ -5,7 +5,7 @@
  *
  * - Strictly allowlists Glasgow City Council parking layer IDs (never an open proxy).
  * - Handles ArcGIS `exceededTransferLimit` pagination server-side once.
- * - Caches the full GeoJSON response at Vercel's Edge CDN for 1 hour (24h stale-while-revalidate),
+ * - Caches the full GeoJSON response at Vercel's Edge CDN for 24 hours (7d stale-while-revalidate),
  *   protecting Glasgow City Council's ArcGIS servers from traffic spikes.
  */
 
@@ -111,8 +111,8 @@ export async function GET(request: Request): Promise<Response> {
         status: 200,
         headers: {
           'Content-Type': 'application/geo+json; charset=utf-8',
-          // 1 hour CDN edge cache, 24 hour stale-while-revalidate
-          'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400',
+          // 24 hour CDN edge cache, 7 day stale-while-revalidate
+          'Cache-Control': 'public, s-maxage=86400, stale-while-revalidate=604800',
         },
       },
     );

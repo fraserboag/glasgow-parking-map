@@ -128,12 +128,13 @@ All endpoints below were verified to return **HTTP 200**, valid **GeoJSON** (`f=
 
 ---
 
-## 3. Pagination, Caching & Static Fallback Strategy
+## 3. Snapshot-First Loading, Persistent Caching & Background Revalidation
 
-- **Pagination:** `src/services/arcgisProvider.ts` queries ArcGIS endpoints with `resultOffset` and `resultRecordCount` in a loop whenever `properties.exceededTransferLimit` (or feature count matching `maxRecordCount`) indicates additional pages, capping safely to prevent runaway loops.
-- **Session Caching:** Fetched GeoJSON collections are cached in memory and `sessionStorage` with a 30-minute TTL so toggling layers or reloading during a session is instantaneous.
-- **Static Fallback Snapshots:** Three core layers (`council-car-parks`, `private-car-parks`, `lez-zone`) include bundled GeoJSON snapshots under `public/data/fallback/`. If a live council ArcGIS endpoint times out (>12s) or returns an error, the provider serves the local snapshot automatically and surfaces a subtle `Snapshot · Retry` badge in the sidebar.
-- **Independent Loading:** Every layer is fetched independently so a timeout or outage on one council server never blocks the remaining layers.
+- **Snapshot-First Instant Render:** All 6 layers include bundled static GeoJSON snapshots under `public/data/fallback/` (refreshable via `npm run update-snapshots`). Layers render immediately from their local snapshot without waiting on Glasgow City Council's ArcGIS servers.
+- **Infrequent Background Revalidation (7-Day TTL):** Because parking infrastructure changes infrequently, `src/services/arcgisProvider.ts` persists the last live check timestamp in `localStorage` with a 7-day TTL (and a 1-hour backoff if a live check fails). Subsequent visits within 7 days serve the snapshot or cached live delta with **zero** live API requests.
+- **Diff-Only Dynamic Updates:** When a background live check does run, the response is deterministically compared against the currently displayed GeoJSON (`hasFeatureCollectionChanged`). The map only updates dynamically if geometries or attributes actually differ; if identical, only a tiny timestamp marker is saved in `localStorage`.
+- **Pagination & Edge Proxy:** When querying live endpoints, `src/services/arcgisProvider.ts` (and the 24h edge-cached `/api/parking-layer` proxy in production) handles `exceededTransferLimit` pagination via `resultOffset`.
+- **Independent Loading:** Every layer is loaded independently so a slow or failing council server never blocks other layers.
 
 ---
 

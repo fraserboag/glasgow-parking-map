@@ -3,6 +3,7 @@ import type { LayerConfig } from '../../types/parking';
 import {
   clearLayerCache,
   fetchLayerGeoJson,
+  hasFeatureCollectionChanged,
   normalizeFeature,
   normalizeMatchKey,
 } from '../arcgisProvider';
@@ -124,6 +125,134 @@ describe('arcgisProvider', () => {
       expect(mscp.ownership).toBe('Private');
       expect(mscp.normalizedMatchKey).toBe('buchanan galleries');
     }
+  });
+
+  it('serves snapshot immediately and dynamically updates when background live data differs', async () => {
+    const snapshotFc = {
+      type: 'FeatureCollection',
+      features: [
+        { type: 'Feature', id: 1, geometry: { type: 'Point', coordinates: [-4.25, 55.86] }, properties: { OBJECTID_1: 1, NAME: 'Old Name' } },
+      ],
+    };
+    const liveFc = {
+      type: 'FeatureCollection',
+      features: [
+        { type: 'Feature', id: 1, geometry: { type: 'Point', coordinates: [-4.25, 55.86] }, properties: { OBJECTID_1: 1, NAME: 'Updated Name' } },
+      ],
+    };
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify(snapshotFc), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(liveFc), { status: 200 }));
+
+    vi.stubGlobal('fetch', fetchMock);
+
+    const onLiveUpdate = vi.fn();
+    const initial = await fetchLayerGeoJson(TEST_LAYER, undefined, false, onLiveUpdate);
+
+    // Immediately served from snapshot
+    expect(initial.isFallback).toBe(false);
+    expect(initial.data.features[0].properties?.NAME).toBe('Old Name');
+
+    // Wait for background revalidation to settle
+    await vi.waitFor(() => {
+      expect(onLiveUpdate).toHaveBeenCalledTimes(1);
+    });
+    expect(onLiveUpdate.mock.calls[0][0].features[0].properties?.NAME).toBe('Updated Name');
+
+    // Next load within TTL should serve cached live data with ZERO additional fetches
+    const second = await fetchLayerGeoJson(TEST_LAYER, undefined, false, onLiveUpdate);
+    expect(second.data.features[0].properties?.NAME).toBe('Updated Name');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not trigger dynamic update or re-query live API within TTL when live matches snapshot', async () => {
+    const fc = {
+      type: 'FeatureCollection',
+      features: [
+        { type: 'Feature', id: 1, geometry: { type: 'Point', coordinates: [-4.25, 55.86] }, properties: { OBJECTID_1: 1, NAME: 'Site A' } },
+      ],
+    };
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify(fc), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(fc), { status: 200 }));
+
+    vi.stubGlobal('fetch', fetchMock);
+
+    const onLiveUpdate = vi.fn();
+    const first = await fetchLayerGeoJson(TEST_LAYER, undefined, false, onLiveUpdate);
+    expect(first.data.features).toHaveLength(1);
+
+    // Wait for background live check to complete
+    await vi.waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+    // Flush microtasks
+    await Promise.resolve();
+    expect(onLiveUpdate).not.toHaveBeenCalled();
+
+    // Subsequent load should NOT hit the live API again
+    const second = await fetchLayerGeoJson(TEST_LAYER, undefined, false, onLiveUpdate);
+    expect(second.data.features).toHaveLength(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('stays on snapshot and backs off when background live check fails', async () => {
+    const snapshotFc = {
+      type: 'FeatureCollection',
+      features: [
+        { type: 'Feature', id: 1, geometry: { type: 'Point', coordinates: [-4.25, 55.86] }, properties: { OBJECTID_1: 1, NAME: 'Snapshot Site' } },
+      ],
+    };
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify(snapshotFc), { status: 200 }))
+      .mockResolvedValueOnce(new Response('Timeout', { status: 504 }));
+
+    vi.stubGlobal('fetch', fetchMock);
+
+    const onLiveUpdate = vi.fn();
+    const first = await fetchLayerGeoJson(TEST_LAYER, undefined, false, onLiveUpdate);
+    expect(first.data.features[0].properties?.NAME).toBe('Snapshot Site');
+
+    await vi.waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+    await Promise.resolve();
+    expect(onLiveUpdate).not.toHaveBeenCalled();
+
+    // Next load during cooldown should reuse snapshot without hitting live API again
+    const second = await fetchLayerGeoJson(TEST_LAYER, undefined, false, onLiveUpdate);
+    expect(second.data.features[0].properties?.NAME).toBe('Snapshot Site');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('detects FeatureCollection changes regardless of feature order', () => {
+    const a = {
+      type: 'FeatureCollection' as const,
+      features: [
+        { type: 'Feature' as const, id: 1, geometry: { type: 'Point' as const, coordinates: [-4.25, 55.86] }, properties: { NAME: 'A' } },
+        { type: 'Feature' as const, id: 2, geometry: { type: 'Point' as const, coordinates: [-4.26, 55.87] }, properties: { NAME: 'B' } },
+      ],
+    };
+    const reordered = {
+      type: 'FeatureCollection' as const,
+      features: [a.features[1], a.features[0]],
+    };
+    const modified = {
+      type: 'FeatureCollection' as const,
+      features: [
+        a.features[0],
+        { ...a.features[1], properties: { NAME: 'B Updated' } },
+      ],
+    };
+
+    expect(hasFeatureCollectionChanged(a, reordered)).toBe(false);
+    expect(hasFeatureCollectionChanged(a, modified)).toBe(true);
   });
 
   it('normalizes car park names consistently for V2 live matching', () => {

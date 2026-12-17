@@ -10,8 +10,13 @@ import type {
   ParkingZone,
 } from '../types/parking';
 
-const CACHE_PREFIX = 'glasgow_parking_geojson_v2:';
-const CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
+const CACHE_PREFIX = 'glasgow_parking_geojson_v3:';
+/** How long before we check the live API in the background again (7 days). */
+export const LIVE_REVALIDATE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+/** Cooldown after a failed background live check before trying again (1 hour). */
+export const LIVE_FAILURE_COOLDOWN_MS = 60 * 60 * 1000;
+/** Skip persisting very large GeoJSON overrides in localStorage to avoid QuotaExceededError. */
+const MAX_LOCAL_STORAGE_FEATURES = 2000;
 const MAX_PAGES = 15;
 const LIVE_REQUEST_TIMEOUT_MS = 12_000;
 
@@ -24,65 +29,133 @@ export interface FetchLayerResult {
   isFallback: boolean;
 }
 
-interface CachedPayload {
-  fetchedAt: number;
-  data: FeatureCollection;
+interface PersistedLayerCache {
+  checkedAt: number;
+  status: 'ok' | 'failed';
+  /** True when live data matched the bundled static snapshot (no need to duplicate GeoJSON). */
+  matchesSnapshot?: boolean;
+  /** Stored when live data differed from the bundled snapshot, or when no snapshot exists. */
+  data?: FeatureCollection;
 }
 
-const memoryCache = new Map<LayerId, CachedPayload>();
+const memoryCache = new Map<LayerId, PersistedLayerCache>();
+const snapshotMemoryCache = new Map<LayerId, FeatureCollection>();
+const backgroundRevalidating = new Set<LayerId>();
 
-function readSessionCache(layerId: LayerId): FeatureCollection | null {
-  const mem = memoryCache.get(layerId);
-  if (mem && Date.now() - mem.fetchedAt < CACHE_TTL_MS) {
-    return mem.data;
+function getStorage(): Storage | null {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage : null;
+  } catch {
+    return null;
   }
+}
+
+function readPersistedCache(layerId: LayerId): PersistedLayerCache | null {
+  const mem = memoryCache.get(layerId);
+  if (mem) return mem;
+
+  const storage = getStorage();
+  if (!storage) return null;
 
   try {
-    const raw = sessionStorage.getItem(`${CACHE_PREFIX}${layerId}`);
+    const raw = storage.getItem(`${CACHE_PREFIX}${layerId}`);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as CachedPayload;
-    if (Date.now() - parsed.fetchedAt < CACHE_TTL_MS && parsed.data?.type === 'FeatureCollection') {
+    const parsed = JSON.parse(raw) as PersistedLayerCache;
+    if (
+      typeof parsed?.checkedAt === 'number' &&
+      (parsed.status === 'ok' || parsed.status === 'failed')
+    ) {
+      if (parsed.data && parsed.data.type !== 'FeatureCollection') {
+        storage.removeItem(`${CACHE_PREFIX}${layerId}`);
+        return null;
+      }
       memoryCache.set(layerId, parsed);
-      return parsed.data;
+      return parsed;
     }
-    sessionStorage.removeItem(`${CACHE_PREFIX}${layerId}`);
+    storage.removeItem(`${CACHE_PREFIX}${layerId}`);
   } catch {
-    // sessionStorage may be unavailable or full for very large layers
+    // localStorage may be unavailable or corrupted
   }
   return null;
 }
 
-function writeSessionCache(layerId: LayerId, data: FeatureCollection): void {
-  const payload: CachedPayload = { fetchedAt: Date.now(), data };
-  memoryCache.set(layerId, payload);
+function writePersistedCache(layerId: LayerId, entry: PersistedLayerCache): void {
+  memoryCache.set(layerId, entry);
+  const storage = getStorage();
+  if (!storage) return;
+
   try {
-    // Skip sessionStorage for very large collections (>2000 features) to avoid QuotaExceededError
-    if (data.features.length <= 2000) {
-      sessionStorage.setItem(`${CACHE_PREFIX}${layerId}`, JSON.stringify(payload));
-    }
+    const shouldPersistData =
+      !entry.data || entry.data.features.length <= MAX_LOCAL_STORAGE_FEATURES;
+    const toStore: PersistedLayerCache = shouldPersistData
+      ? entry
+      : {
+          checkedAt: entry.checkedAt,
+          status: entry.status,
+          matchesSnapshot: entry.matchesSnapshot,
+        };
+    storage.setItem(`${CACHE_PREFIX}${layerId}`, JSON.stringify(toStore));
   } catch {
-    // Non-fatal: in-memory cache still holds the data
+    // Non-fatal: in-memory cache still holds the entry
   }
 }
 
+function isCacheFresh(entry: PersistedLayerCache | null): boolean {
+  if (!entry) return false;
+  const age = Date.now() - entry.checkedAt;
+  if (entry.status === 'ok') {
+    return age < LIVE_REVALIDATE_TTL_MS;
+  }
+  return age < LIVE_FAILURE_COOLDOWN_MS;
+}
+
 export function clearLayerCache(layerId?: LayerId): void {
+  const storage = getStorage();
   if (layerId) {
     memoryCache.delete(layerId);
+    snapshotMemoryCache.delete(layerId);
     try {
-      sessionStorage.removeItem(`${CACHE_PREFIX}${layerId}`);
+      storage?.removeItem(`${CACHE_PREFIX}${layerId}`);
     } catch {
       // ignore
     }
     return;
   }
   memoryCache.clear();
+  snapshotMemoryCache.clear();
   try {
-    Object.keys(sessionStorage)
-      .filter((k) => k.startsWith(CACHE_PREFIX))
-      .forEach((k) => sessionStorage.removeItem(k));
+    if (storage) {
+      Object.keys(storage)
+        .filter((k) => k.startsWith(CACHE_PREFIX))
+        .forEach((k) => storage.removeItem(k));
+    }
   } catch {
     // ignore
   }
+}
+
+/**
+ * Deterministic comparison between two GeoJSON FeatureCollections.
+ * Ignores feature ordering and top-level metadata (e.g. `crs`, `exceededTransferLimit`)
+ * so we only trigger a dynamic UI update when geometries or properties actually changed.
+ */
+export function hasFeatureCollectionChanged(
+  a: FeatureCollection,
+  b: FeatureCollection,
+): boolean {
+  if (a.features.length !== b.features.length) return true;
+
+  const sigsA = a.features
+    .map((f) => JSON.stringify([f.id ?? null, f.geometry ?? null, f.properties ?? null]))
+    .sort();
+  const sigsB = b.features
+    .map((f) => JSON.stringify([f.id ?? null, f.geometry ?? null, f.properties ?? null]))
+    .sort();
+
+  for (let i = 0; i < sigsA.length; i++) {
+    if (sigsA[i] !== sigsB[i]) return true;
+  }
+  return false;
 }
 
 interface ArcGisGeoJsonResponse extends FeatureCollection {
@@ -116,125 +189,217 @@ async function fetchWithTimeout(
   }
 }
 
+async function fetchSnapshotGeoJson(
+  layer: LayerConfig,
+  signal?: AbortSignal,
+): Promise<FeatureCollection | null> {
+  if (!layer.fallbackUrl) return null;
+
+  const memSnapshot = snapshotMemoryCache.get(layer.id);
+  if (memSnapshot) return memSnapshot;
+
+  try {
+    const res = await fetch(layer.fallbackUrl, {
+      signal,
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as FeatureCollection;
+    if (json.type === 'FeatureCollection' && Array.isArray(json.features)) {
+      snapshotMemoryCache.set(layer.id, json);
+      return json;
+    }
+  } catch {
+    // Snapshot unavailable
+  }
+  return null;
+}
+
+async function fetchLiveGeoJson(
+  layer: LayerConfig,
+  signal?: AbortSignal,
+): Promise<FeatureCollection> {
+  // In production on Vercel, prefer the edge-cached `/api/parking-layer` proxy
+  // so traffic spikes do not overload Glasgow City Council's ArcGIS servers.
+  if (USE_EDGE_PROXY) {
+    try {
+      const proxyRes = await fetchWithTimeout(
+        `/api/parking-layer?id=${encodeURIComponent(layer.id)}`,
+        LIVE_REQUEST_TIMEOUT_MS,
+        signal,
+      );
+      if (proxyRes.ok) {
+        const proxyJson = (await proxyRes.json()) as FeatureCollection;
+        if (
+          proxyJson.type === 'FeatureCollection' &&
+          Array.isArray(proxyJson.features) &&
+          (proxyJson.features.length > 0 || !layer.fallbackUrl)
+        ) {
+          return proxyJson;
+        }
+      }
+    } catch (proxyErr) {
+      if (proxyErr instanceof DOMException && proxyErr.name === 'AbortError' && signal?.aborted) {
+        throw proxyErr;
+      }
+      // Fall through to direct ArcGIS query (e.g. during local `vite preview`)
+    }
+  }
+
+  const allFeatures: Feature<Geometry>[] = [];
+  const pageSize = layer.maxRecordCount || 1000;
+  const whereClause = layer.whereClause ?? '1=1';
+  let offset = 0;
+
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const params = new URLSearchParams({
+      where: whereClause,
+      outFields: '*',
+      outSR: '4326',
+      f: 'geojson',
+      resultOffset: String(offset),
+      resultRecordCount: String(pageSize),
+    });
+
+    const response = await fetchWithTimeout(
+      `${layer.url}/query?${params.toString()}`,
+      LIVE_REQUEST_TIMEOUT_MS,
+      signal,
+    );
+
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status} from ${layer.shortName}`);
+    }
+
+    const json = (await response.json()) as ArcGisGeoJsonResponse;
+    if (json.error) {
+      throw new Error(json.error.message || `ArcGIS error ${json.error.code ?? ''}`);
+    }
+    if (json.type !== 'FeatureCollection' || !Array.isArray(json.features)) {
+      throw new Error(`Invalid GeoJSON response for ${layer.shortName}`);
+    }
+
+    allFeatures.push(...json.features);
+
+    const exceeded = Boolean(json.properties?.exceededTransferLimit);
+    const fullPageReturned = json.features.length >= pageSize;
+    if (!exceeded && !fullPageReturned) {
+      break;
+    }
+    if (json.features.length === 0) {
+      break;
+    }
+
+    offset += json.features.length;
+  }
+
+  if (allFeatures.length === 0 && layer.fallbackUrl) {
+    throw new Error(`Empty GeoJSON response for ${layer.shortName}`);
+  }
+
+  return {
+    type: 'FeatureCollection',
+    features: allFeatures,
+  };
+}
+
 /**
- * Fetches a complete ArcGIS FeatureServer / MapServer layer as GeoJSON,
- * automatically handling `exceededTransferLimit` pagination via `resultOffset`
- * and falling back to a bundled static snapshot if the live council server is unavailable.
+ * Loads a parking layer using a snapshot-first, infrequently revalidated strategy:
+ *
+ * 1. If a cached live check is still fresh (within 7 days), returns the cached
+ *    live data (or local snapshot when live matched the snapshot) with zero live API calls.
+ * 2. Otherwise, immediately serves the bundled static snapshot (if available) so
+ *    the map renders instantaneously, and kicks off a single non-blocking live check
+ *    in the background. `onLiveUpdate` is only invoked if the live response differs
+ *    from the snapshot.
+ * 3. When `bypassCache` is true (manual retry/refresh), queries the live API directly
+ *    and falls back to the bundled snapshot if the live endpoint fails.
  */
 export async function fetchLayerGeoJson(
   layer: LayerConfig,
   signal?: AbortSignal,
   bypassCache = false,
+  onLiveUpdate?: (data: FeatureCollection) => void,
 ): Promise<FetchLayerResult> {
   if (!bypassCache) {
-    const cached = readSessionCache(layer.id);
-    if (cached) return { data: cached, isFallback: false };
+    const cached = readPersistedCache(layer.id);
+    const fresh = isCacheFresh(cached);
+
+    // 1. Fresh cache hit: serve immediately without hitting the live API
+    if (fresh && cached) {
+      if (cached.data) {
+        return { data: cached.data, isFallback: false };
+      }
+      const snapshot = await fetchSnapshotGeoJson(layer, signal);
+      if (snapshot) {
+        return { data: snapshot, isFallback: false };
+      }
+    }
+
+    // 2. Stale or uncached, but we have a bundled snapshot (or stale cached live data):
+    //    return immediately and revalidate in the background (deduplicated per layer).
+    const initialData = cached?.data ?? (await fetchSnapshotGeoJson(layer, signal));
+    if (initialData) {
+      if (!backgroundRevalidating.has(layer.id)) {
+        backgroundRevalidating.add(layer.id);
+        void (async () => {
+          try {
+            const liveData = await fetchLiveGeoJson(layer, signal);
+            const snapshot =
+              snapshotMemoryCache.get(layer.id) ?? (await fetchSnapshotGeoJson(layer, signal));
+            const matchesSnapshot = snapshot
+              ? !hasFeatureCollectionChanged(snapshot, liveData)
+              : false;
+
+            writePersistedCache(layer.id, {
+              checkedAt: Date.now(),
+              status: 'ok',
+              matchesSnapshot,
+              ...(matchesSnapshot ? {} : { data: liveData }),
+            });
+
+            if (hasFeatureCollectionChanged(initialData, liveData)) {
+              onLiveUpdate?.(liveData);
+            }
+          } catch {
+            // Live API unavailable or timed out: stay on snapshot and back off for 1 hour
+            writePersistedCache(layer.id, {
+              checkedAt: Date.now(),
+              status: 'failed',
+              ...(cached?.data ? { data: cached.data } : {}),
+            });
+          } finally {
+            backgroundRevalidating.delete(layer.id);
+          }
+        })();
+      }
+
+      return { data: initialData, isFallback: false };
+    }
   }
 
+  // 3. Forced live fetch (bypassCache=true) or layer has no bundled snapshot
   try {
-    // In production on Vercel, prefer the 1h edge-cached `/api/parking-layer` proxy
-    // so traffic spikes do not overload Glasgow City Council's ArcGIS servers.
-    if (USE_EDGE_PROXY) {
-      try {
-        const proxyRes = await fetchWithTimeout(
-          `/api/parking-layer?id=${encodeURIComponent(layer.id)}`,
-          LIVE_REQUEST_TIMEOUT_MS,
-          signal,
-        );
-        if (proxyRes.ok) {
-          const proxyJson = (await proxyRes.json()) as FeatureCollection;
-          if (
-            proxyJson.type === 'FeatureCollection' &&
-            Array.isArray(proxyJson.features) &&
-            (proxyJson.features.length > 0 || !layer.fallbackUrl)
-          ) {
-            writeSessionCache(layer.id, proxyJson);
-            return { data: proxyJson, isFallback: false };
-          }
-        }
-      } catch (proxyErr) {
-        if (proxyErr instanceof DOMException && proxyErr.name === 'AbortError' && signal?.aborted) {
-          throw proxyErr;
-        }
-        // Fall through to direct ArcGIS query (e.g. during local `vite preview`)
-      }
-    }
+    const liveData = await fetchLiveGeoJson(layer, signal);
+    const snapshot = snapshotMemoryCache.get(layer.id) ?? null;
+    const matchesSnapshot = snapshot ? !hasFeatureCollectionChanged(snapshot, liveData) : false;
 
-    const allFeatures: Feature<Geometry>[] = [];
-    const pageSize = layer.maxRecordCount || 1000;
-    const whereClause = layer.whereClause ?? '1=1';
-    let offset = 0;
+    writePersistedCache(layer.id, {
+      checkedAt: Date.now(),
+      status: 'ok',
+      matchesSnapshot,
+      ...(matchesSnapshot ? {} : { data: liveData }),
+    });
 
-    for (let page = 0; page < MAX_PAGES; page++) {
-      const params = new URLSearchParams({
-        where: whereClause,
-        outFields: '*',
-        outSR: '4326',
-        f: 'geojson',
-        resultOffset: String(offset),
-        resultRecordCount: String(pageSize),
-      });
-
-      const response = await fetchWithTimeout(
-        `${layer.url}/query?${params.toString()}`,
-        LIVE_REQUEST_TIMEOUT_MS,
-        signal,
-      );
-
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status} from ${layer.shortName}`);
-      }
-
-      const json = (await response.json()) as ArcGisGeoJsonResponse;
-      if (json.error) {
-        throw new Error(json.error.message || `ArcGIS error ${json.error.code ?? ''}`);
-      }
-      if (json.type !== 'FeatureCollection' || !Array.isArray(json.features)) {
-        throw new Error(`Invalid GeoJSON response for ${layer.shortName}`);
-      }
-
-      allFeatures.push(...json.features);
-
-      const exceeded = Boolean(json.properties?.exceededTransferLimit);
-      const fullPageReturned = json.features.length >= pageSize;
-      if (!exceeded && !fullPageReturned) {
-        break;
-      }
-      if (json.features.length === 0) {
-        break;
-      }
-
-      offset += json.features.length;
-    }
-
-    if (allFeatures.length === 0 && layer.fallbackUrl) {
-      throw new Error(`Empty GeoJSON response for ${layer.shortName}`);
-    }
-
-    const collection: FeatureCollection = {
-      type: 'FeatureCollection',
-      features: allFeatures,
-    };
-
-    writeSessionCache(layer.id, collection);
-    return { data: collection, isFallback: false };
+    return { data: liveData, isFallback: false };
   } catch (liveErr) {
-    // Attempt static fallback snapshot if configured
-    if (layer.fallbackUrl) {
-      try {
-        const fbRes = await fetch(layer.fallbackUrl, {
-          signal,
-          headers: { Accept: 'application/json' },
-        });
-        if (fbRes.ok) {
-          const fbJson = (await fbRes.json()) as FeatureCollection;
-          if (fbJson.type === 'FeatureCollection' && Array.isArray(fbJson.features)) {
-            return { data: fbJson, isFallback: true };
-          }
-        }
-      } catch {
-        // Fall through to throw original live error
-      }
+    const snapshot = await fetchSnapshotGeoJson(layer, signal);
+    if (snapshot) {
+      writePersistedCache(layer.id, {
+        checkedAt: Date.now(),
+        status: 'failed',
+      });
+      return { data: snapshot, isFallback: true };
     }
     throw liveErr;
   }
