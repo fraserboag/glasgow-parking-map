@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import {
   AlertCircle,
   Database,
+  HelpCircle,
   Layers,
   Loader2,
   X,
@@ -16,6 +17,7 @@ interface LayerSidebarProps {
   loadStates: Record<LayerId, LayerLoadState>;
   onToggleLayer: (id: LayerId) => void;
   onRetryLayer: (id: LayerId) => void;
+  onOpenGuide: () => void;
 }
 
 const CATEGORY_ORDER: LayerCategory[] = ['car-parks', 'on-street', 'zones', 'ev-transit'];
@@ -62,6 +64,7 @@ export function LayerSidebar({
   loadStates,
   onToggleLayer,
   onRetryLayer,
+  onOpenGuide,
 }: LayerSidebarProps) {
   const activeCount = Object.values(visibility).filter(Boolean).length;
 
@@ -231,6 +234,14 @@ export function LayerSidebar({
 
         {/* Footer & Open Government Licence Attribution */}
         <footer className="border-t border-slate-200 bg-slate-50 px-4 py-3 text-[10px] leading-relaxed text-slate-500">
+          <button
+            type="button"
+            onClick={onOpenGuide}
+            className="mb-2.5 flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+          >
+            <HelpCircle className="h-3.5 w-3.5 text-blue-600" />
+            Glasgow Parking Guide &amp; FAQ
+          </button>
           <p>
             Contains Glasgow City Council public sector information licensed under the{' '}
             <a

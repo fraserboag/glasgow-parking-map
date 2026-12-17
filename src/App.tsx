@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Layers } from 'lucide-react';
+import { HelpCircle, Layers } from 'lucide-react';
 import { FeatureDetailPanel } from './components/FeatureDetailPanel';
 import { LayerSidebar } from './components/LayerSidebar';
 import { NearestCarParksCard } from './components/NearestCarParksCard';
+import { ParkingGuideModal } from './components/ParkingGuideModal';
 import { ParkingMap } from './components/ParkingMap';
 import { QuickFilterBar } from './components/QuickFilterBar';
 import { SearchBar } from './components/SearchBar';
-import { GLASGOW_CENTER, GLASGOW_DEFAULT_ZOOM } from './config/layers';
+import { GLASGOW_CENTER, GLASGOW_DEFAULT_ZOOM, PARKING_LAYERS } from './config/layers';
 import { useParkingLayers } from './hooks/useParkingLayers';
 import type { CarPark, GeocodeResult, LayerId, ParkingFeature, QuickFilterId } from './types/parking';
 import { findFeatureById, getCarParkList } from './utils/spatial';
@@ -17,8 +18,16 @@ import {
   writeUrlState,
 } from './utils/urlState';
 
+const DEFAULT_PAGE_TITLE = 'Glasgow Parking Map — Car Parks, On-Street Bays & LEZ';
+const DEFAULT_VISIBLE_LAYER_IDS = PARKING_LAYERS.filter((l) => l.defaultVisible)
+  .map((l) => l.id)
+  .sort();
+
 export function App() {
   const initialUrlState = useRef(readUrlState()).current;
+  const hasInitialUrlParams = useRef(
+    typeof window !== 'undefined' && window.location.search.length > 0,
+  ).current;
 
   const {
     visibility,
@@ -33,6 +42,7 @@ export function App() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 768 : true,
   );
+  const [isGuideOpen, setIsGuideOpen] = useState(false);
   const [activeFilter, setActiveFilter] = useState<QuickFilterId>(
     initialUrlState.filter ?? 'all',
   );
@@ -114,22 +124,57 @@ export function App() {
     }
   }, [initialUrlState.selectedId, layerData, liveByMatchKey, loadStates]);
 
-  // Sync map state to shareable URL query parameters
+  // Update document title when inspecting a specific feature
+  useEffect(() => {
+    document.title = selectedFeature
+      ? `${selectedFeature.name} — Glasgow Parking Map`
+      : DEFAULT_PAGE_TITLE;
+  }, [selectedFeature]);
+
+  // Sync map state to shareable URL query parameters (keeping '/' clean on initial default load)
   useEffect(() => {
     const activeLayers = (Object.keys(visibility) as LayerId[]).filter((id) => visibility[id]);
     const pendingSelectedId =
       !restoredSelectedRef.current && initialUrlState.selectedId
         ? initialUrlState.selectedId
         : undefined;
+    const effectiveSelectedId = selectedFeature?.id ?? pendingSelectedId;
+
+    const isDefaultViewport =
+      Math.abs(viewport.lat - GLASGOW_CENTER[1]) < 0.0002 &&
+      Math.abs(viewport.lng - GLASGOW_CENTER[0]) < 0.0002 &&
+      Math.abs(viewport.zoom - GLASGOW_DEFAULT_ZOOM) < 0.05;
+    const sortedActiveLayers = [...activeLayers].sort();
+    const isDefaultLayers =
+      sortedActiveLayers.length === DEFAULT_VISIBLE_LAYER_IDS.length &&
+      sortedActiveLayers.every((id, idx) => id === DEFAULT_VISIBLE_LAYER_IDS[idx]);
+
+    if (
+      !hasInitialUrlParams &&
+      isDefaultViewport &&
+      isDefaultLayers &&
+      activeFilter === 'all' &&
+      !effectiveSelectedId
+    ) {
+      return;
+    }
+
     writeUrlState({
       lat: viewport.lat,
       lng: viewport.lng,
       zoom: viewport.zoom,
       layers: activeLayers,
       filter: activeFilter,
-      selectedId: selectedFeature?.id ?? pendingSelectedId,
+      selectedId: effectiveSelectedId,
     });
-  }, [activeFilter, initialUrlState.selectedId, selectedFeature?.id, viewport, visibility]);
+  }, [
+    activeFilter,
+    hasInitialUrlParams,
+    initialUrlState.selectedId,
+    selectedFeature?.id,
+    viewport,
+    visibility,
+  ]);
 
   const handleSelectFilter = useCallback(
     (filter: QuickFilterId) => {
@@ -236,6 +281,17 @@ export function App() {
     [activeFilter, viewport.lat, viewport.lng, viewport.zoom, visibility],
   );
 
+  const handleJumpToGuideLocation = useCallback((coords: [number, number], label: string) => {
+    setFlyToTarget({
+      lng: coords[0],
+      lat: coords[1],
+      zoom: 16,
+      label,
+    });
+    setReferencePoint({ coords, label });
+    setShowNearestCard(true);
+  }, []);
+
   const activeLayerCount = Object.values(visibility).filter(Boolean).length;
 
   return (
@@ -247,6 +303,7 @@ export function App() {
         loadStates={loadStates}
         onToggleLayer={toggleLayer}
         onRetryLayer={retryLayer}
+        onOpenGuide={() => setIsGuideOpen(true)}
       />
 
       <main className="relative flex-1 overflow-hidden">
@@ -254,18 +311,29 @@ export function App() {
         <div className="pointer-events-none absolute left-3 right-14 top-3 z-20 flex flex-col gap-2 sm:left-4 sm:top-4">
           <div className="flex items-start gap-2">
             {!isSidebarOpen && (
-              <button
-                type="button"
-                onClick={() => setIsSidebarOpen(true)}
-                aria-label="Open map layers"
-                className="pointer-events-auto flex h-10 shrink-0 items-center gap-2 rounded-xl border border-slate-200 bg-white/95 px-3 text-xs font-semibold text-slate-800 shadow-md backdrop-blur transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
-              >
-                <Layers className="h-4 w-4 text-blue-700" />
-                <span className="hidden sm:inline">Layers</span>
-                <span className="rounded-full bg-blue-100 px-1.5 py-0.5 text-[10px] font-bold text-blue-800">
-                  {activeLayerCount}
-                </span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setIsSidebarOpen(true)}
+                  aria-label="Open map layers"
+                  className="pointer-events-auto flex h-10 shrink-0 items-center gap-2 rounded-xl border border-slate-200 bg-white/95 px-3 text-xs font-semibold text-slate-800 shadow-md backdrop-blur transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+                >
+                  <Layers className="h-4 w-4 text-blue-700" />
+                  <span className="hidden sm:inline">Layers</span>
+                  <span className="rounded-full bg-blue-100 px-1.5 py-0.5 text-[10px] font-bold text-blue-800">
+                    {activeLayerCount}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsGuideOpen(true)}
+                  aria-label="Open Glasgow Parking Guide and FAQ"
+                  title="Parking Guide & FAQ"
+                  className="pointer-events-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white/95 text-slate-700 shadow-md backdrop-blur transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+                >
+                  <HelpCircle className="h-4 w-4" />
+                </button>
+              </>
             )}
 
             <div className="pointer-events-auto min-w-0 flex-1 max-w-md">
@@ -317,6 +385,12 @@ export function App() {
           onClose={() => handleSelectFeature(null)}
         />
       </main>
+
+      <ParkingGuideModal
+        isOpen={isGuideOpen}
+        onClose={() => setIsGuideOpen(false)}
+        onJumpToLocation={handleJumpToGuideLocation}
+      />
     </div>
   );
 }

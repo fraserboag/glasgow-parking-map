@@ -1,16 +1,202 @@
 <!doctype html>
-<html lang="en">
+<html lang="en-GB">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Glasgow Interactive Parking Map</title>
+    <title>Glasgow Parking Map — Car Parks, On-Street Bays &amp; LEZ</title>
     <meta
       name="description"
-      content="Interactive map of Glasgow City Council car parks, multi-storey car parks, parking meters, on-street parking bays, Park & Ride sites, EV charging locations, and the Low Emission Zone."
+      content="Interactive Glasgow parking map showing council &amp; multi-storey car parks, on-street bays, parking meters, Park &amp; Ride, EV chargers, and the Low Emission Zone."
     />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <meta name="theme-color" content="#1d4ed8" />
+    <link rel="canonical" href="%SITE_URL%/" />
+
+    <!-- Icons & Web App Manifest -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+
+    <!-- Local Geographic Metadata -->
+    <meta name="geo.region" content="GB-GLG" />
+    <meta name="geo.placename" content="Glasgow" />
+    <meta name="geo.position" content="55.8642;-4.2518" />
+    <meta name="ICBM" content="55.8642, -4.2518" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="en_GB" />
+    <meta property="og:site_name" content="Glasgow Parking Map" />
+    <meta property="og:title" content="Glasgow Parking Map — Car Parks, On-Street Bays &amp; LEZ" />
+    <meta
+      property="og:description"
+      content="Find Glasgow City Council &amp; multi-storey car parks, on-street bays, parking meters, Blue Badge spaces, Park &amp; Ride sites, EV chargers, and parking outside the LEZ."
+    />
+    <meta property="og:url" content="%SITE_URL%/" />
+    <meta property="og:image" content="%SITE_URL%/og-image.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Glasgow Parking Map showing car parks, on-street bays, Park &amp; Ride sites, and the Low Emission Zone boundary"
+    />
+
+    <!-- Twitter / X Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Glasgow Parking Map — Car Parks, On-Street Bays &amp; LEZ" />
+    <meta
+      name="twitter:description"
+      content="Interactive map of Glasgow car parks, multi-storey parking, on-street bays, parking meters, Park &amp; Ride sites, EV chargers, and the Low Emission Zone."
+    />
+    <meta name="twitter:image" content="%SITE_URL%/og-image.jpg" />
+    <meta
+      name="twitter:image:alt"
+      content="Glasgow Parking Map showing car parks, on-street bays, Park &amp; Ride sites, and the Low Emission Zone boundary"
+    />
+
+    <!-- Preconnect to basemap tile hosts for faster LCP -->
+    <link rel="preconnect" href="https://basemaps.cartocdn.com" crossorigin />
+    <link rel="preconnect" href="https://tiles.basemaps.cartocdn.com" crossorigin />
+    <link rel="dns-prefetch" href="https://basemaps.cartocdn.com" />
+    <link rel="dns-prefetch" href="https://tiles.basemaps.cartocdn.com" />
+
+    <!-- Structured Data (JSON-LD) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "%SITE_URL%/#website",
+            "name": "Glasgow Parking Map",
+            "url": "%SITE_URL%/",
+            "inLanguage": "en-GB",
+            "description": "Interactive map of Glasgow City Council car parks, multi-storey car parks, on-street parking bays, parking meters, Park & Ride sites, EV chargers, and the Low Emission Zone."
+          },
+          {
+            "@type": "WebApplication",
+            "@id": "%SITE_URL%/#app",
+            "name": "Glasgow Parking Map",
+            "url": "%SITE_URL%/",
+            "applicationCategory": "TravelApplication",
+            "operatingSystem": "Any",
+            "browserRequirements": "Requires JavaScript and WebGL",
+            "isAccessibleForFree": true,
+            "inLanguage": "en-GB",
+            "description": "Explore Glasgow council car parks, city centre multi-storey car parks, on-street parking bays, pay & display meters, Blue Badge disabled spaces, Park & Ride sites, EV charging locations, and the Glasgow Low Emission Zone boundary.",
+            "areaServed": {
+              "@type": "City",
+              "name": "Glasgow",
+              "sameAs": "https://www.wikidata.org/wiki/Q4093"
+            },
+            "featureList": [
+              "Glasgow City Council pay & display and barrier-controlled car parks",
+              "City centre multi-storey car parks with total, disabled, and EV bay counts",
+              "Glasgow Low Emission Zone (LEZ) boundary and outside-LEZ filter",
+              "On-street parking bays and pay & display parking meters",
+              "Rail and Subway Park & Ride sites across Greater Glasgow",
+              "Planned EVCI electric vehicle charging locations",
+              "Glasgow address, landmark, and postcode search with nearest car parks"
+            ],
+            "license": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
+          },
+          {
+            "@type": "FAQPage",
+            "@id": "%SITE_URL%/#faq",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "Where can I find council and multi-storey car parks in Glasgow city centre?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "The Glasgow Parking Map plots Glasgow City Council pay & display and barrier-controlled car parks alongside major city centre multi-storey car parks including Buchanan Galleries, St Enoch Shopping Centre, Concert Square, Cambridge Street, Dundasvale, Cadogan Square, Charing Cross, Duke Street, and Oswald Street (Central Station)."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How do I find parking outside the Glasgow Low Emission Zone (LEZ)?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Use the Outside LEZ quick filter at the top of the map to highlight car parks located outside the Glasgow City Centre Low Emission Zone enforcement boundary, such as Dundasvale, Duke Street, SECC / OVO Hydro, Kelvingrove, Riverside Museum, and Subway or rail Park & Ride sites."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Does the Glasgow Parking Map show Blue Badge disabled parking bays?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Use the Blue Badge quick filter to highlight car parks with dedicated disabled bays, and inspect the City Centre On-Street Bays layer to locate marked central core disabled parking bays."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Are Park & Ride sites and EV charging locations included?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. The map includes Glasgow Subway and rail Park & Ride sites, multi-storey car parks with EV charging bays (via the EV Bays filter), and a toggleable layer for planned Glasgow EVCI charging locations."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Where does the Glasgow Parking Map data come from?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "All parking layers are sourced from official Glasgow City Council Open Data and GlasgowGIS public datasets under the Open Government Licence v3.0."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
   </head>
   <body class="bg-slate-50 text-slate-900 antialiased">
-    <div id="root"></div>
+    <div id="root">
+      <!-- Semantic pre-mount content for non-JS crawlers & accessibility (mirrored in the in-app Parking Guide) -->
+      <main class="mx-auto max-w-3xl px-6 py-10 text-slate-800">
+        <h1 class="text-3xl font-bold text-slate-900">Glasgow Parking Map</h1>
+        <p class="mt-3 text-base leading-relaxed text-slate-600">
+          Interactive map of Glasgow City Council car parks, city centre multi-storey car parks,
+          on-street parking bays, pay &amp; display meters, Blue Badge disabled bays, Subway &amp;
+          rail Park &amp; Ride sites, EV charging locations, and the Glasgow Low Emission Zone (LEZ).
+        </p>
+
+        <section class="mt-8">
+          <h2 class="text-xl font-semibold text-slate-900">Map Layers &amp; Filters</h2>
+          <ul class="mt-3 list-disc space-y-1.5 pl-5 text-sm text-slate-700">
+            <li><strong>Council Car Parks:</strong> Glasgow City Council pay &amp; display and barrier-controlled car parks across the city centre and West End.</li>
+            <li><strong>City Centre Multi-Storey Car Parks:</strong> Total spaces, Blue Badge disabled bays, and EV bay counts for major car parks including Buchanan Galleries, St Enoch Shopping Centre, Concert Square, Cambridge Street, Dundasvale, Cadogan Square, Charing Cross, Duke Street, and Oswald Street (Central Station).</li>
+            <li><strong>Low Emission Zone (LEZ):</strong> Official Glasgow City Centre LEZ enforcement boundary with a one-tap <em>Outside LEZ</em> filter.</li>
+            <li><strong>On-Street Bays &amp; Parking Meters:</strong> Central core marked on-street bays (including Blue Badge spaces) and over 900 pay &amp; display parking meters with zone names.</li>
+            <li><strong>Park &amp; Ride &amp; EV Charging:</strong> Current Glasgow Subway &amp; rail Park &amp; Ride sites plus planned EVCI charging locations.</li>
+          </ul>
+        </section>
+
+        <section class="mt-8">
+          <h2 class="text-xl font-semibold text-slate-900">Frequently Asked Questions</h2>
+          <dl class="mt-3 space-y-4 text-sm text-slate-700">
+            <div>
+              <dt class="font-semibold text-slate-900">Where can I find council and multi-storey car parks in Glasgow city centre?</dt>
+              <dd class="mt-1">Search any Glasgow street, landmark, or postcode to see the nearest council and multi-storey car parks, including Buchanan Galleries, St Enoch, Concert Square, Cambridge Street, Dundasvale, Cadogan Square, Charing Cross, and Duke Street.</dd>
+            </div>
+            <div>
+              <dt class="font-semibold text-slate-900">How do I find parking outside the Glasgow Low Emission Zone (LEZ)?</dt>
+              <dd class="mt-1">Select the Outside LEZ filter to show car parks outside the LEZ boundary, such as Dundasvale, Duke Street, SECC / OVO Hydro, Kelvingrove, Riverside Museum, and Park &amp; Ride sites.</dd>
+            </div>
+            <div>
+              <dt class="font-semibold text-slate-900">Does the map show Blue Badge disabled parking bays?</dt>
+              <dd class="mt-1">Yes. Filter by Blue Badge to find car parks with disabled bays, or inspect the City Centre On-Street Bays layer for central disabled spaces.</dd>
+            </div>
+          </dl>
+        </section>
+
+        <noscript>
+          <p class="mt-8 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+            JavaScript is required to load the interactive Glasgow Parking Map.
+          </p>
+        </noscript>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
