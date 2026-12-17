@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Accessibility, Building2, ShieldCheck, SlidersHorizontal, SquareParking, Zap } from 'lucide-react';
 import type { QuickFilterId } from '../types/parking';
 
@@ -19,12 +20,61 @@ const FILTERS: Array<{
   { id: 'outside-lez', label: 'Outside LEZ', icon: ShieldCheck },
 ];
 
+function getFadeMask(canScrollLeft: boolean, canScrollRight: boolean): string | undefined {
+  if (canScrollLeft && canScrollRight) {
+    return 'linear-gradient(to right, transparent, black 24px, black calc(100% - 28px), transparent)';
+  }
+  if (canScrollRight) {
+    return 'linear-gradient(to right, black calc(100% - 28px), transparent)';
+  }
+  if (canScrollLeft) {
+    return 'linear-gradient(to right, transparent, black 24px, black)';
+  }
+  return undefined;
+}
+
 export function QuickFilterBar({ activeFilter, onSelectFilter }: QuickFilterBarProps) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [scrollEdges, setScrollEdges] = useState({ left: false, right: false });
+
+  const updateScrollEdges = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const left = el.scrollLeft > 2;
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+    setScrollEdges((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
+  }, []);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+
+    updateScrollEdges();
+    el.addEventListener('scroll', updateScrollEdges, { passive: true });
+
+    let observer: ResizeObserver | undefined;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(updateScrollEdges);
+      observer.observe(el);
+    }
+    window.addEventListener('resize', updateScrollEdges);
+
+    return () => {
+      el.removeEventListener('scroll', updateScrollEdges);
+      observer?.disconnect();
+      window.removeEventListener('resize', updateScrollEdges);
+    };
+  }, [updateScrollEdges]);
+
+  const maskImage = getFadeMask(scrollEdges.left, scrollEdges.right);
+
   return (
     <div
+      ref={scrollRef}
       role="group"
       aria-label="Quick parking filters"
-      className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar"
+      style={maskImage ? { maskImage, WebkitMaskImage: maskImage } : undefined}
+      className="flex items-center gap-1.5 overflow-x-auto px-3 pb-1 scroll-px-3 no-scrollbar sm:px-0 sm:scroll-px-0"
     >
       {FILTERS.map(({ id, label, icon: Icon }) => {
         const isActive = activeFilter === id;
@@ -33,7 +83,14 @@ export function QuickFilterBar({ activeFilter, onSelectFilter }: QuickFilterBarP
             key={id}
             type="button"
             aria-pressed={isActive}
-            onClick={() => onSelectFilter(id)}
+            onClick={(e) => {
+              onSelectFilter(id);
+              e.currentTarget.scrollIntoView({
+                behavior: 'smooth',
+                block: 'nearest',
+                inline: 'nearest',
+              });
+            }}
             className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold shadow-sm backdrop-blur transition ${
               isActive
                 ? 'border-blue-700 bg-blue-700 text-white'

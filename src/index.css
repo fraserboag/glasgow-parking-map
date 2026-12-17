@@ -41,3 +41,9 @@ body,
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+@media (max-width: 639px) {
+  .maplibregl-ctrl-top-right {
+    top: 96px;
+  }
+}

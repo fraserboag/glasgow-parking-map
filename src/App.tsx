@@ -360,8 +360,8 @@ export function App() {
 
       <main className="relative flex-1 overflow-hidden">
         {/* Top-left floating toolbar: Layer drawer, Search, Locate + Quick Filters */}
-        <div className="pointer-events-none absolute left-3 right-14 top-3 z-20 flex flex-col gap-2 sm:left-4 sm:top-4">
-          <div className="flex items-start gap-2">
+        <div className="pointer-events-none absolute inset-x-0 top-3 z-20 flex flex-col gap-2 sm:left-4 sm:right-14 sm:top-4">
+          <div className="flex items-start gap-2 px-3 sm:px-0">
             {!isSidebarOpen && (
               <button
                 type="button"
@@ -388,7 +388,7 @@ export function App() {
             </div>
           </div>
 
-          <div className="pointer-events-auto">
+          <div className="pointer-events-auto w-full sm:w-fit sm:max-w-full">
             <QuickFilterBar activeFilter={activeFilter} onSelectFilter={handleSelectFilter} />
           </div>
         </div>
