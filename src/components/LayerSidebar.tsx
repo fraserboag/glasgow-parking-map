@@ -2,7 +2,6 @@ import { useEffect } from 'react';
 import {
   AlertCircle,
   Database,
-  HelpCircle,
   Layers,
   Loader2,
   X,
@@ -275,14 +274,6 @@ export function LayerSidebar({
 
         {/* Footer & Open Government Licence Attribution */}
         <footer className="border-t border-slate-200 bg-slate-50 px-4 py-3 text-[10px] leading-relaxed text-slate-500">
-          <button
-            type="button"
-            onClick={onOpenGuide}
-            className="mb-2.5 flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
-          >
-            <HelpCircle className="h-3.5 w-3.5 text-blue-600" />
-            Glasgow Parking Guide &amp; FAQ
-          </button>
           <p>
             Contains Glasgow City Council public sector information licensed under the{' '}
             <a
@@ -296,7 +287,14 @@ export function LayerSidebar({
             .
           </p>
           <p className="mt-1 text-slate-400">
-            Basemap © OpenStreetMap contributors, © CARTO.
+            Basemap © OpenStreetMap contributors, © CARTO ·{' '}
+            <button
+              type="button"
+              onClick={onOpenGuide}
+              className="cursor-pointer underline transition hover:text-slate-600"
+            >
+              Parking Guide &amp; FAQ
+            </button>
           </p>
         </footer>
       </aside>
