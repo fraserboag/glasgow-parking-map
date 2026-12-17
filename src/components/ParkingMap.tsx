@@ -132,6 +132,13 @@ export function ParkingMap({
       'bottom-right',
     );
 
+    // MapLibre opens compact attribution by default; start collapsed on initial load
+    const attribEl = containerRef.current.querySelector('.maplibregl-ctrl-attrib');
+    if (attribEl) {
+      attribEl.classList.remove('maplibregl-compact-show');
+      attribEl.removeAttribute('open');
+    }
+
     map.on('moveend', () => {
       const center = map.getCenter();
       onViewportRef.current({ lng: center.lng, lat: center.lat, zoom: map.getZoom() });
