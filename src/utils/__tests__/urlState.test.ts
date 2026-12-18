@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import type { FeatureCollection } from 'geojson';
+import {
+  GLASGOW_CENTER,
+  GLASGOW_DEFAULT_ZOOM,
+  GLASGOW_MOBILE_CENTER,
+  GLASGOW_MOBILE_DEFAULT_ZOOM,
+  getDefaultViewport,
+} from '../../config/layers';
 import { findFeatureById } from '../spatial';
-import { buildUrlQuery, inferLayerIdFromFeatureId, parseUrlState } from '../urlState';
+import {
+  buildShareQuery,
+  inferLayerIdFromFeatureId,
+  parseSharedFeatureId,
+} from '../urlState';
 
 describe('urlState share helpers', () => {
   it('infers the correct layer ID for every feature ID prefix', () => {
@@ -15,56 +26,33 @@ describe('urlState share helpers', () => {
     expect(inferLayerIdFromFeatureId('unknown-1')).toBeNull();
   });
 
-  it('builds a shareable query string with coordinates, zoom, layers, and selected ID', () => {
-    const query = buildUrlQuery({
-      lat: 55.861234,
-      lng: -4.250123,
-      zoom: 16,
-      layers: ['council-car-parks', 'private-car-parks'],
-      selectedId: 'private-7',
+  it('builds a minimal ID-only share query string', () => {
+    expect(buildShareQuery('private-7')).toBe('id=private-7');
+    expect(buildShareQuery('disabled-bay-way-12345')).toBe('id=disabled-bay-way-12345');
+  });
+
+  it('parses shared feature IDs from ?id= and legacy ?selected= params', () => {
+    expect(parseSharedFeatureId('?id=private-7')).toBe('private-7');
+    expect(parseSharedFeatureId('?id=council-42')).toBe('council-42');
+    expect(
+      parseSharedFeatureId('?lat=55.86&lng=-4.25&z=16&layers=private-car-parks&selected=private-7'),
+    ).toBe('private-7');
+    expect(parseSharedFeatureId('?id=ev-99&selected=private-7')).toBe('ev-99');
+    expect(parseSharedFeatureId('')).toBeNull();
+    expect(parseSharedFeatureId('?id=   ')).toBeNull();
+  });
+
+  it('returns desktop and mobile starting viewports', () => {
+    expect(getDefaultViewport(false)).toEqual({
+      center: GLASGOW_CENTER,
+      zoom: GLASGOW_DEFAULT_ZOOM,
     });
-
-    const params = new URLSearchParams(query);
-    expect(params.get('lat')).toBe('55.86123');
-    expect(params.get('lng')).toBe('-4.25012');
-    expect(params.get('z')).toBe('16.0');
-    expect(params.get('layers')).toBe('council-car-parks,private-car-parks');
-    expect(params.get('selected')).toBe('private-7');
-    expect(params.get('landmarks')).toBeNull();
-  });
-
-  it('serializes landmarks=0 only when landmarks are hidden', () => {
-    const hiddenParams = new URLSearchParams(
-      buildUrlQuery({
-        layers: ['council-car-parks'],
-        landmarks: false,
-      }),
-    );
-    expect(hiddenParams.get('landmarks')).toBe('0');
-
-    const visibleParams = new URLSearchParams(
-      buildUrlQuery({
-        layers: ['council-car-parks'],
-        landmarks: true,
-      }),
-    );
-    expect(visibleParams.get('landmarks')).toBeNull();
-  });
-
-  it('parses landmarks query param values', () => {
-    expect(parseUrlState('?landmarks=0').landmarks).toBe(false);
-    expect(parseUrlState('?landmarks=false').landmarks).toBe(false);
-    expect(parseUrlState('?landmarks=1').landmarks).toBe(true);
-    expect(parseUrlState('?landmarks=true').landmarks).toBe(true);
-    expect(parseUrlState('?layers=council-car-parks').landmarks).toBeUndefined();
-  });
-
-  it('accepts zoom values within [12, 17] and ignores out-of-range zooms', () => {
-    expect(parseUrlState('?z=11.9').zoom).toBeUndefined();
-    expect(parseUrlState('?z=12').zoom).toBe(12);
-    expect(parseUrlState('?z=13').zoom).toBe(13);
-    expect(parseUrlState('?z=17').zoom).toBe(17);
-    expect(parseUrlState('?z=17.1').zoom).toBeUndefined();
+    expect(getDefaultViewport(true)).toEqual({
+      center: GLASGOW_MOBILE_CENTER,
+      zoom: GLASGOW_MOBILE_DEFAULT_ZOOM,
+    });
+    expect(GLASGOW_MOBILE_CENTER).toEqual([-4.25505, 55.86295]);
+    expect(GLASGOW_MOBILE_DEFAULT_ZOOM).toBe(13.3);
   });
 });
 

@@ -3,13 +3,13 @@ import maplibregl from 'maplibre-gl';
 import { AlertTriangle } from 'lucide-react';
 import type { FeatureCollection } from 'geojson';
 import {
-  GLASGOW_CENTER,
-  GLASGOW_DEFAULT_ZOOM,
   GLASGOW_MAX_BOUNDS,
   GLASGOW_MAX_ZOOM,
   GLASGOW_MIN_ZOOM,
   GLASGOW_MOBILE_MIN_ZOOM,
+  MOBILE_VIEWPORT_MEDIA_QUERY,
   PARKING_LAYERS,
+  getDefaultViewport,
 } from '../config/layers';
 import {
   CARTO_VOYAGER_STYLE,
@@ -26,14 +26,11 @@ import { installExclusiveTouchZoomRotate } from '../utils/touchGestureLock';
 import type { LayerId, ParkingFeature } from '../types/parking';
 
 interface ParkingMapProps {
-  initialCenter?: [number, number];
-  initialZoom?: number;
   visibility: Record<LayerId, boolean>;
   showLandmarks: boolean;
   layerData: Partial<Record<LayerId, FeatureCollection>>;
   selectedFeature: ParkingFeature | null;
   onSelectFeature: (feature: ParkingFeature | null) => void;
-  onViewportChange: (viewport: { lng: number; lat: number; zoom: number }) => void;
   flyToTarget: { lng: number; lat: number; zoom?: number } | null;
   searchMarker: [number, number] | null;
   userLocation: { lng: number; lat: number } | null;
@@ -52,14 +49,11 @@ function isWebGlSupported(): boolean {
 }
 
 export function ParkingMap({
-  initialCenter,
-  initialZoom,
   visibility,
   showLandmarks,
   layerData,
   selectedFeature,
   onSelectFeature,
-  onViewportChange,
   flyToTarget,
   searchMarker,
   userLocation,
@@ -73,7 +67,6 @@ export function ParkingMap({
   const userMarkerRef = useRef<maplibregl.Marker | null>(null);
   const showLandmarksRef = useRef(showLandmarks);
   const onSelectRef = useRef(onSelectFeature);
-  const onViewportRef = useRef(onViewportChange);
   const [webglError, setWebglError] = useState<string | null>(() =>
     typeof window !== 'undefined' && !isWebGlSupported()
       ? 'WebGL is unavailable or disabled in this browser.'
@@ -82,7 +75,6 @@ export function ParkingMap({
 
   showLandmarksRef.current = showLandmarks;
   onSelectRef.current = onSelectFeature;
-  onViewportRef.current = onViewportChange;
 
   // Initialize MapLibre map once
   useEffect(() => {
@@ -90,21 +82,22 @@ export function ParkingMap({
 
     const mobileMediaQuery =
       typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-        ? window.matchMedia('(max-width: 767px)')
+        ? window.matchMedia(MOBILE_VIEWPORT_MEDIA_QUERY)
         : null;
     const isMobileViewport = () =>
       mobileMediaQuery
         ? mobileMediaQuery.matches
         : typeof window !== 'undefined' && window.innerWidth < 768;
     const getMinZoom = () => (isMobileViewport() ? GLASGOW_MOBILE_MIN_ZOOM : GLASGOW_MIN_ZOOM);
+    const defaultViewport = getDefaultViewport(isMobileViewport());
 
     let map: maplibregl.Map;
     try {
       map = new maplibregl.Map({
         container: containerRef.current,
         style: CARTO_VOYAGER_STYLE,
-        center: initialCenter ?? GLASGOW_CENTER,
-        zoom: initialZoom ?? GLASGOW_DEFAULT_ZOOM,
+        center: defaultViewport.center,
+        zoom: defaultViewport.zoom,
         minZoom: getMinZoom(),
         maxZoom: GLASGOW_MAX_ZOOM,
         maxBounds: GLASGOW_MAX_BOUNDS,
@@ -132,11 +125,6 @@ export function ParkingMap({
     const uninstallTouchGestureLock = installExclusiveTouchZoomRotate(map);
 
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
-
-    map.on('moveend', () => {
-      const center = map.getCenter();
-      onViewportRef.current({ lng: center.lng, lat: center.lat, zoom: map.getZoom() });
-    });
 
     map.on('load', () => {
       applyRoadFocusedBasemapStyle(map);

@@ -3,9 +3,29 @@ import { PALETTE } from './palette';
 
 export const GLASGOW_CENTER: [number, number] = [-4.25879, 55.8627];
 export const GLASGOW_DEFAULT_ZOOM = 14.1;
+export const GLASGOW_MOBILE_CENTER: [number, number] = [-4.25505, 55.86295];
+export const GLASGOW_MOBILE_DEFAULT_ZOOM = 13.3;
 export const GLASGOW_MIN_ZOOM = 13.5;
 export const GLASGOW_MOBILE_MIN_ZOOM = 12;
 export const GLASGOW_MAX_ZOOM = 17;
+export const MOBILE_VIEWPORT_MEDIA_QUERY = '(max-width: 767px)';
+
+export function isMobileViewport(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (typeof window.matchMedia === 'function') {
+    return window.matchMedia(MOBILE_VIEWPORT_MEDIA_QUERY).matches;
+  }
+  return window.innerWidth < 768;
+}
+
+export function getDefaultViewport(mobile = isMobileViewport()): {
+  center: [number, number];
+  zoom: number;
+} {
+  return mobile
+    ? { center: GLASGOW_MOBILE_CENTER, zoom: GLASGOW_MOBILE_DEFAULT_ZOOM }
+    : { center: GLASGOW_CENTER, zoom: GLASGOW_DEFAULT_ZOOM };
+}
 /**
  * Maximum pannable map bounds [[west, south], [east, north]] covering Greater Glasgow
  * with a ~20–25 km buffer around the city centre so users in outer suburbs can still

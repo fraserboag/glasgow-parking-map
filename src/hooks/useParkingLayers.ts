@@ -9,15 +9,12 @@ type VisibilityMap = Record<LayerId, boolean>;
 type DataMap = Partial<Record<LayerId, FeatureCollection>>;
 type LoadStateMap = Record<LayerId, LayerLoadState>;
 
-function buildInitialVisibility(initialLayers?: LayerId[]): VisibilityMap {
-  if (initialLayers) {
-    const activeSet = new Set(initialLayers);
-    return Object.fromEntries(
-      PARKING_LAYERS.map((layer) => [layer.id, activeSet.has(layer.id)]),
-    ) as VisibilityMap;
-  }
+function buildInitialVisibility(extraVisibleLayer?: LayerId | null): VisibilityMap {
   return Object.fromEntries(
-    PARKING_LAYERS.map((layer) => [layer.id, layer.defaultVisible]),
+    PARKING_LAYERS.map((layer) => [
+      layer.id,
+      layer.defaultVisible || layer.id === extraVisibleLayer,
+    ]),
   ) as VisibilityMap;
 }
 
@@ -30,9 +27,9 @@ function buildInitialLoadStates(): LoadStateMap {
   ) as LoadStateMap;
 }
 
-export function useParkingLayers(initialLayers?: LayerId[]) {
+export function useParkingLayers(extraVisibleLayer?: LayerId | null) {
   const [visibility, setVisibility] = useState<VisibilityMap>(() =>
-    buildInitialVisibility(initialLayers),
+    buildInitialVisibility(extraVisibleLayer),
   );
   const [rawLayerData, setRawLayerData] = useState<DataMap>({});
   const [rawLoadStates, setRawLoadStates] = useState<LoadStateMap>(buildInitialLoadStates);

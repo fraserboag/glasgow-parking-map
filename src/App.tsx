@@ -6,9 +6,9 @@ import { NearestCarParksCard } from './components/NearestCarParksCard';
 import { ParkingGuideModal, type PopularCarParkSpec } from './components/ParkingGuideModal';
 import { ParkingMap } from './components/ParkingMap';
 import { SearchBar } from './components/SearchBar';
-import { GLASGOW_CENTER, GLASGOW_DEFAULT_ZOOM, PARKING_LAYERS } from './config/layers';
+import { PARKING_LAYERS } from './config/layers';
 import { useParkingLayers } from './hooks/useParkingLayers';
-import type { CarPark, GeocodeResult, LayerId, ParkingFeature } from './types/parking';
+import type { CarPark, GeocodeResult, ParkingFeature } from './types/parking';
 import {
   countCarParksWithFacilities,
   findCarParkByMatch,
@@ -19,20 +19,14 @@ import {
 import {
   buildShareUrl,
   inferLayerIdFromFeatureId,
-  readUrlState,
-  writeUrlState,
+  readSharedFeatureId,
 } from './utils/urlState';
 
 const DEFAULT_PAGE_TITLE = 'Glasgow Parking Map | Car Parks, Parking Meters & LEZ';
-const DEFAULT_VISIBLE_LAYER_IDS = PARKING_LAYERS.filter((l) => l.defaultVisible)
-  .map((l) => l.id)
-  .sort();
 
 export function App() {
-  const initialUrlState = useRef(readUrlState()).current;
-  const hasInitialUrlParams = useRef(
-    typeof window !== 'undefined' && window.location.search.length > 0,
-  ).current;
+  const initialSharedId = useRef(readSharedFeatureId()).current;
+  const initialSharedLayer = initialSharedId ? inferLayerIdFromFeatureId(initialSharedId) : null;
 
   const {
     visibility,
@@ -41,20 +35,14 @@ export function App() {
     toggleLayer,
     ensureLayerVisible,
     retryLayer,
-  } = useParkingLayers(initialUrlState.layers);
+  } = useParkingLayers(initialSharedLayer);
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 768 : true,
   );
   const [isGuideOpen, setIsGuideOpen] = useState(false);
-  const [showLandmarks, setShowLandmarks] = useState(initialUrlState.landmarks ?? true);
+  const [showLandmarks, setShowLandmarks] = useState(true);
   const [selectedFeature, setSelectedFeature] = useState<ParkingFeature | null>(null);
-
-  const [viewport, setViewport] = useState({
-    lng: initialUrlState.lng ?? GLASGOW_CENTER[0],
-    lat: initialUrlState.lat ?? GLASGOW_CENTER[1],
-    zoom: initialUrlState.zoom ?? GLASGOW_DEFAULT_ZOOM,
-  });
 
   const [flyToTarget, setFlyToTarget] = useState<{
     lng: number;
@@ -102,20 +90,11 @@ export function App() {
     };
   }, [layerData, visibility]);
 
-  // Ensure the layer for a deep-linked ?selected=<id> feature is enabled and loaded
+  // Restore shared ?id=<id> from URL once its layer data has loaded, and fly directly to it
   useEffect(() => {
-    if (!initialUrlState.selectedId) return;
-    const inferredLayer = inferLayerIdFromFeatureId(initialUrlState.selectedId);
-    if (inferredLayer) {
-      ensureLayerVisible(inferredLayer);
-    }
-  }, [ensureLayerVisible, initialUrlState.selectedId]);
+    if (restoredSelectedRef.current || !initialSharedId) return;
 
-  // Restore ?selected=<id> from URL once its layer data has loaded, and fly directly to it
-  useEffect(() => {
-    if (restoredSelectedRef.current || !initialUrlState.selectedId) return;
-
-    const matched = findFeatureById(layerData, initialUrlState.selectedId);
+    const matched = findFeatureById(layerData, initialSharedId);
     if (matched) {
       restoredSelectedRef.current = true;
       setSelectedFeature(matched);
@@ -129,15 +108,14 @@ export function App() {
       return;
     }
 
-    const inferredLayer = inferLayerIdFromFeatureId(initialUrlState.selectedId);
     if (
-      inferredLayer &&
-      (loadStates[inferredLayer].status === 'loaded' ||
-        loadStates[inferredLayer].status === 'error')
+      initialSharedLayer &&
+      (loadStates[initialSharedLayer].status === 'loaded' ||
+        loadStates[initialSharedLayer].status === 'error')
     ) {
       restoredSelectedRef.current = true;
     }
-  }, [initialUrlState.selectedId, layerData, loadStates]);
+  }, [initialSharedId, initialSharedLayer, layerData, loadStates]);
 
   // Deselect the active feature if its layer is deselected and it is no longer visible on the map
   useEffect(() => {
@@ -152,51 +130,6 @@ export function App() {
       ? `${selectedFeature.name} | Glasgow Parking Map`
       : DEFAULT_PAGE_TITLE;
   }, [selectedFeature]);
-
-  // Sync map state to shareable URL query parameters (keeping '/' clean on initial default load)
-  useEffect(() => {
-    const activeLayers = (Object.keys(visibility) as LayerId[]).filter((id) => visibility[id]);
-    const pendingSelectedId =
-      !restoredSelectedRef.current && initialUrlState.selectedId
-        ? initialUrlState.selectedId
-        : undefined;
-    const effectiveSelectedId = selectedFeature?.id ?? pendingSelectedId;
-
-    const isDefaultViewport =
-      Math.abs(viewport.lat - GLASGOW_CENTER[1]) < 0.0002 &&
-      Math.abs(viewport.lng - GLASGOW_CENTER[0]) < 0.0002 &&
-      Math.abs(viewport.zoom - GLASGOW_DEFAULT_ZOOM) < 0.05;
-    const sortedActiveLayers = [...activeLayers].sort();
-    const isDefaultLayers =
-      sortedActiveLayers.length === DEFAULT_VISIBLE_LAYER_IDS.length &&
-      sortedActiveLayers.every((id, idx) => id === DEFAULT_VISIBLE_LAYER_IDS[idx]);
-
-    if (
-      !hasInitialUrlParams &&
-      isDefaultViewport &&
-      isDefaultLayers &&
-      showLandmarks &&
-      !effectiveSelectedId
-    ) {
-      return;
-    }
-
-    writeUrlState({
-      lat: viewport.lat,
-      lng: viewport.lng,
-      zoom: viewport.zoom,
-      layers: activeLayers,
-      landmarks: showLandmarks,
-      selectedId: effectiveSelectedId,
-    });
-  }, [
-    hasInitialUrlParams,
-    initialUrlState.selectedId,
-    selectedFeature?.id,
-    showLandmarks,
-    viewport,
-    visibility,
-  ]);
 
   const handleSelectLocation = useCallback((result: GeocodeResult) => {
     setFlyToTarget({
@@ -285,21 +218,8 @@ export function App() {
   );
 
   const getFeatureShareUrl = useCallback(
-    (feature: ParkingFeature) => {
-      const activeLayers = (Object.keys(visibility) as LayerId[]).filter((id) => visibility[id]);
-      const shareLayers = activeLayers.includes(feature.layerId)
-        ? activeLayers
-        : [...activeLayers, feature.layerId];
-      return buildShareUrl({
-        lat: feature.coordinates ? feature.coordinates[1] : viewport.lat,
-        lng: feature.coordinates ? feature.coordinates[0] : viewport.lng,
-        zoom: feature.coordinates ? (feature.kind === 'parking_zone' ? 13.5 : 16) : viewport.zoom,
-        layers: shareLayers,
-        landmarks: showLandmarks,
-        selectedId: feature.id,
-      });
-    },
-    [showLandmarks, viewport.lat, viewport.lng, viewport.zoom, visibility],
+    (feature: ParkingFeature) => buildShareUrl(feature.id),
+    [],
   );
 
   const handleSelectPopularCarPark = useCallback(
@@ -395,18 +315,11 @@ export function App() {
         </div>
 
         <ParkingMap
-          initialCenter={
-            initialUrlState.lng !== undefined && initialUrlState.lat !== undefined
-              ? [initialUrlState.lng, initialUrlState.lat]
-              : undefined
-          }
-          initialZoom={initialUrlState.zoom}
           visibility={visibility}
           showLandmarks={showLandmarks}
           layerData={layerData}
           selectedFeature={selectedFeature}
           onSelectFeature={handleSelectFeature}
-          onViewportChange={setViewport}
           flyToTarget={flyToTarget}
           searchMarker={searchMarker}
           userLocation={userLocation}
