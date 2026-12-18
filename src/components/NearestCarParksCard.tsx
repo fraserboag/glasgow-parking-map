@@ -32,12 +32,12 @@ export function NearestCarParksCard({
     >
       <section
         aria-label="Nearest car parks"
-        className="max-h-68 animate-card-in overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-xl ring-1 ring-slate-900/5 sm:max-h-60 md:backdrop-blur"
+        className="max-h-68 animate-card-in overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-xl ring-1 ring-slate-900/5 md:backdrop-blur"
       >
         <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/90 px-3.5 py-2">
           <div className="flex min-w-0 items-center gap-1.5">
             <MapPin className="h-3.5 w-3.5 shrink-0 text-brand" />
-            <h2 className="truncate text-sm font-bold text-slate-900 sm:text-xs">
+            <h2 className="truncate text-sm font-bold text-slate-900">
               {referenceLabel === 'your location'
                 ? 'Nearest car parks'
                 : `Nearest to ${referenceLabel}`}
@@ -53,7 +53,7 @@ export function NearestCarParksCard({
           </button>
         </div>
 
-        <ul className="max-h-56 divide-y divide-slate-100 overflow-y-auto sm:max-h-48">
+        <ul className="max-h-56 divide-y divide-slate-100 overflow-y-auto">
           {topItems.map(({ carPark, distanceMeters, insideLez }) => (
             <li key={carPark.id}>
               <button
@@ -62,14 +62,23 @@ export function NearestCarParksCard({
                 className="flex w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-2 text-left transition hover:bg-brand-soft/70"
               >
                 <div className="min-w-0">
-                  <div className="truncate text-sm font-semibold text-slate-900 sm:text-xs">
+                  <div className="truncate text-sm font-semibold text-slate-900">
                     {carPark.name}
                   </div>
-                  <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500 sm:text-[10px]">
-                    {carPark.totalCapacity !== null && (
+                  <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                    {carPark.totalCapacity !== null ? (
                       <span className="inline-flex items-center gap-0.5">
                         <Car className="h-3 w-3" style={{ color: PALETTE.carPark }} />
-                        {carPark.totalCapacity}
+                        {carPark.totalCapacity.toLocaleString()}
+                      </span>
+                    ) : (
+                      <span
+                        className="inline-flex items-center gap-0.5 text-slate-400"
+                        title="Total spaces unknown"
+                        aria-label="Total spaces unknown"
+                      >
+                        <Car className="h-3 w-3" style={{ color: PALETTE.carPark }} />
+                        ?
                       </span>
                     )}
                     {carPark.disabledSpaces !== null && carPark.disabledSpaces > 0 && (
@@ -91,7 +100,7 @@ export function NearestCarParksCard({
                     )}
                   </div>
                 </div>
-                <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[13px] font-bold text-slate-700 sm:text-[11px]">
+                <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[13px] font-bold text-slate-700">
                   {formatDistance(distanceMeters)}
                 </span>
               </button>

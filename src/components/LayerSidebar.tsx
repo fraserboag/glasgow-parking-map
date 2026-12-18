@@ -112,7 +112,12 @@ export function LayerSidebar({
   onToggleLandmarks,
   onOpenGuide,
 }: LayerSidebarProps) {
-  const activeCount = Object.values(visibility).filter(Boolean).length;
+  const toggleStates = [
+    ...PARKING_LAYERS.map((layer) => Boolean(visibility[layer.id])),
+    showLandmarks,
+  ];
+  const totalCount = toggleStates.length;
+  const activeCount = toggleStates.filter(Boolean).length;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -154,11 +159,11 @@ export function LayerSidebar({
               className="h-9 w-9 shrink-0 rounded-[9px] shadow-sm"
             />
             <div>
-              <h1 className="text-base font-bold leading-tight text-slate-900 sm:text-sm">
+              <h1 className="text-base font-bold leading-tight text-slate-900">
                 Glasgow Parking Map
               </h1>
-              <p className="text-[13px] text-slate-500 sm:text-[11px]">
-                {activeCount} of {PARKING_LAYERS.length} layers active
+              <p className="text-[13px] text-slate-500">
+                {activeCount} of {totalCount} layers active
               </p>
             </div>
           </div>
@@ -183,7 +188,7 @@ export function LayerSidebar({
 
             return (
               <section key={category}>
-                <h2 className="mb-2 text-[13px] font-semibold uppercase tracking-wider text-slate-400 sm:text-[11px]">
+                <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                   {CATEGORY_LABELS[category]}
                 </h2>
                 <div className="space-y-2">
@@ -208,11 +213,11 @@ export function LayerSidebar({
                               className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 border-white bg-slate-700 shadow-sm ring-1 ring-slate-900/10"
                               aria-hidden="true"
                             />
-                            <span className="truncate text-sm font-semibold text-slate-800 sm:text-xs">
+                            <span className="truncate text-sm font-semibold text-slate-800">
                               Reference Landmarks
                             </span>
                           </div>
-                          <div className="mt-1 text-xs text-slate-400 sm:text-[10px]">
+                          <div className="mt-1 text-xs text-slate-400">
                             {GLASGOW_LANDMARKS.length} landmarks
                           </div>
                         </div>
@@ -265,7 +270,7 @@ export function LayerSidebar({
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-2">
                               <LegendSwatch layer={layer} />
-                              <span className="truncate text-sm font-semibold text-slate-800 sm:text-xs">
+                              <span className="truncate text-sm font-semibold text-slate-800">
                                 {layer.name}
                               </span>
                             </div>
@@ -274,7 +279,7 @@ export function LayerSidebar({
                             {(state.status === 'loading' ||
                               state.status === 'error' ||
                               (state.status === 'loaded' && (checked || state.isFallback))) && (
-                              <div className="mt-1 flex items-center justify-between text-xs sm:text-[10px]">
+                              <div className="mt-1 flex items-center justify-between text-xs">
                                 {state.status === 'loading' && (
                                   <span className="inline-flex items-center gap-1 text-brand">
                                     <Loader2 className="h-3 w-3 animate-spin" />
@@ -333,7 +338,7 @@ export function LayerSidebar({
                               !state.isFallback &&
                               filteredCount > 0 && (
                                 <div
-                                  className={`mt-1 flex items-center gap-1 text-xs font-medium sm:text-[10px] ${
+                                  className={`mt-1 flex items-center gap-1 text-xs font-medium ${
                                     showEvFilter && showDisabledFilter
                                       ? 'text-[#0D7A67]'
                                       : showEvFilter
@@ -349,7 +354,7 @@ export function LayerSidebar({
                                 </div>
                               )}
                             {layer.id === 'ev-chargers' && checked && (
-                              <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500 sm:text-[10px]">
+                              <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500">
                                 <span className="inline-flex items-center gap-1">
                                   <span
                                     className="h-2.5 w-2.5 rounded-full ring-1 ring-slate-900/15"
@@ -385,7 +390,7 @@ export function LayerSidebar({
           </div>
 
           {/* Footer & Data Attribution */}
-          <footer className="border-t border-slate-200 bg-slate-50 px-4 py-3 text-xs leading-relaxed text-slate-500 sm:text-[10px]">
+          <footer className="border-t border-slate-200 bg-slate-50 px-4 py-3 text-xs leading-relaxed text-slate-500">
             <p>
               Data: Glasgow City Council (
               <a

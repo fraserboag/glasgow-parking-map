@@ -19,7 +19,6 @@ import {
   EV_CAR_PARK_FILTER,
   EV_OR_DISABLED_CAR_PARK_FILTER,
   addParkingMapLayers,
-  applyResponsiveMapMarkerSizes,
   applyRoadFocusedBasemapStyle,
 } from '../config/mapStyles';
 import { extractFeatureCoordinates, normalizeFeature } from '../services/arcgisProvider';
@@ -119,11 +118,7 @@ export function ParkingMap({
     }
 
     const handleMobileMediaChange = () => {
-      const mobile = isMobileViewport();
-      map.setMinZoom(mobile ? GLASGOW_MOBILE_MIN_ZOOM : GLASGOW_MIN_ZOOM);
-      if (isStyleReadyRef.current) {
-        applyResponsiveMapMarkerSizes(map, mobile);
-      }
+      map.setMinZoom(getMinZoom());
     };
     mobileMediaQuery?.addEventListener('change', handleMobileMediaChange);
 
@@ -145,7 +140,7 @@ export function ParkingMap({
 
     map.on('load', () => {
       applyRoadFocusedBasemapStyle(map);
-      addParkingMapLayers(map, showLandmarksRef.current, isMobileViewport());
+      addParkingMapLayers(map, showLandmarksRef.current);
 
       // Pointer cursor on hover via per-layer events (avoids queryRenderedFeatures on every mousemove)
       for (const { mapLayerId } of CLICK_PRIORITY_MAP_LAYERS) {
@@ -439,7 +434,7 @@ export function ParkingMap({
 
     const el = document.createElement('div');
     el.className =
-      'h-5 w-5 rounded-full border-2 border-white bg-[#E05363] shadow-lg ring-4 ring-[#E05363]/25 sm:h-4 sm:w-4';
+      'h-5 w-5 rounded-full border-2 border-white bg-[#E05363] shadow-lg ring-4 ring-[#E05363]/25';
 
     searchMarkerRef.current = new maplibregl.Marker({ element: el })
       .setLngLat(searchMarker)
@@ -454,7 +449,7 @@ export function ParkingMap({
     userMarkerRef.current?.remove();
     const el = document.createElement('div');
     el.className =
-      'h-5 w-5 rounded-full border-2 border-white bg-[#1987BD] shadow-lg ring-4 ring-[#1987BD]/30 sm:h-4 sm:w-4';
+      'h-5 w-5 rounded-full border-2 border-white bg-[#1987BD] shadow-lg ring-4 ring-[#1987BD]/30';
 
     userMarkerRef.current = new maplibregl.Marker({ element: el })
       .setLngLat([userLocation.lng, userLocation.lat])
@@ -466,10 +461,10 @@ export function ParkingMap({
       <div className="flex h-full w-full items-center justify-center bg-slate-100 p-6">
         <div className="max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-lg">
           <AlertTriangle className="mx-auto h-8 w-8 text-amber-500" />
-          <h2 className="mt-3 text-lg font-bold text-slate-900 sm:text-base">
+          <h2 className="mt-3 text-lg font-bold text-slate-900">
             Interactive Map Unavailable
           </h2>
-          <p className="mt-1.5 text-base text-slate-600 sm:text-sm">{webglError}</p>
+          <p className="mt-1.5 text-base text-slate-600">{webglError}</p>
         </div>
       </div>
     );

@@ -98,7 +98,7 @@ export function SearchBar({
           aria-label="Search Glasgow address or postcode"
           className={`h-10 w-full rounded-xl border border-slate-200 bg-white/95 py-1.5 pl-9 ${
             query || isSearching ? 'pr-9' : 'pr-3'
-          } text-base text-slate-900 shadow-md placeholder:text-slate-400 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 sm:text-sm md:backdrop-blur`}
+          } text-base text-slate-900 shadow-md placeholder:text-slate-400 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 md:backdrop-blur`}
         />
         {isSearching ? (
           <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-brand" />
@@ -122,9 +122,9 @@ export function SearchBar({
         {isOpen && (results.length > 0 || searchError || (query.trim().length >= 2 && !isSearching)) && (
           <div className="absolute left-0 right-0 top-full z-30 mt-1.5 origin-top animate-pop-down overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
             {searchError ? (
-              <div className="px-3.5 py-2.5 text-sm text-red-600 sm:text-xs">{searchError}</div>
+              <div className="px-3.5 py-2.5 text-sm text-red-600">{searchError}</div>
             ) : results.length === 0 ? (
-              <div className="px-3.5 py-2.5 text-sm text-slate-500 sm:text-xs">
+              <div className="px-3.5 py-2.5 text-sm text-slate-500">
                 No matching Glasgow locations found.
               </div>
             ) : (
@@ -143,17 +143,17 @@ export function SearchBar({
                     >
                       <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
                       <div className="min-w-0">
-                        <div className="truncate text-base font-medium text-slate-900 sm:text-sm">
+                        <div className="truncate text-base font-medium text-slate-900">
                           {item.shortName}
                         </div>
-                        <div className="truncate text-sm text-slate-500 sm:text-xs">{item.displayName}</div>
+                        <div className="truncate text-sm text-slate-500">{item.displayName}</div>
                       </div>
                     </button>
                   </li>
                 ))}
               </ul>
             )}
-            <div className="border-t border-slate-100 bg-slate-50 px-3 py-1 text-xs text-slate-400 sm:text-[10px]">
+            <div className="border-t border-slate-100 bg-slate-50 px-3 py-1 text-xs text-slate-400">
               Search powered by OpenStreetMap
             </div>
           </div>
@@ -180,7 +180,7 @@ export function SearchBar({
           <span
             id="locate-me-tooltip"
             role="tooltip"
-            className="pointer-events-none absolute right-0 top-full z-30 mt-1.5 translate-y-0.5 whitespace-nowrap rounded-lg bg-slate-900 px-2.5 py-1 text-[13px] font-medium text-white opacity-0 shadow-lg transition duration-100 peer-hover:translate-y-0 peer-hover:opacity-100 peer-focus-visible:translate-y-0 peer-focus-visible:opacity-100 sm:text-[11px] md:left-1/2 md:right-auto md:-translate-x-1/2"
+            className="pointer-events-none absolute right-0 top-full z-30 mt-1.5 translate-y-0.5 whitespace-nowrap rounded-lg bg-slate-900 px-2.5 py-1 text-[13px] font-medium text-white opacity-0 shadow-lg transition duration-100 peer-hover:translate-y-0 peer-hover:opacity-100 peer-focus-visible:translate-y-0 peer-focus-visible:opacity-100 md:left-1/2 md:right-auto md:-translate-x-1/2"
           >
             {isLocating ? 'Locating…' : 'Show my location'}
           </span>
@@ -188,7 +188,7 @@ export function SearchBar({
       </div>
 
       {locateError && (
-        <div className="absolute left-0 top-full mt-1.5 origin-top animate-pop-down rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-sm text-amber-800 shadow sm:text-xs">
+        <div className="absolute left-0 top-full mt-1.5 origin-top animate-pop-down rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-sm text-amber-800 shadow">
           {locateError}
         </div>
       )}

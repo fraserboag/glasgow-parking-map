@@ -46,7 +46,7 @@ All endpoints below were verified to return **HTTP 200**, valid **GeoJSON** (`f=
 | `NAME` | Car Park Name | e.g., `Cadogan Square`, `Cambridge Street`, `Concert Square` |
 | `LOCATION` | Street / Location | Primary street location |
 | `WHATS_LOCA` | Nearby Landmarks | Nearby venues/areas |
-| `TYPE` / `WORKTEXT` | Control Type | `Pay and Display` or `Barrier Control` |
+| `TYPE` / `WORKTEXT` | Type | `Pay and Display` or `Barrier Control` |
 | `HYPERLINK` | Council Info Page | Official `glasgow.gov.uk` tariff/info link |
 
 ### 2. Private & Other Car Parks (`private-car-parks`)

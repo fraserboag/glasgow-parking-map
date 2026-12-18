@@ -126,6 +126,50 @@ describe('arcgisProvider', () => {
       expect(mscp.normalizedMatchKey).toBe('buchanan galleries');
     }
 
+    const placeholderMscp = normalizeFeature(
+      'private-car-parks',
+      {
+        OBJECTID: 9,
+        Name: 'Glasgow Royal Infirmary',
+        Operator: 'NHS Greater Glasgow and Clyde',
+        Address: 'Warnock Street, Glasgow',
+        Postcode: 'G31 2ET',
+        Ownership: 'Public',
+        Total: 1,
+        Disabled: 0,
+        EV_spaces: 0,
+      },
+      [-4.234, 55.865],
+    );
+
+    expect(placeholderMscp.kind).toBe('car_park');
+    if (placeholderMscp.kind === 'car_park') {
+      expect(placeholderMscp.totalCapacity).toBeNull();
+      expect(placeholderMscp.disabledSpaces).toBeNull();
+      expect(placeholderMscp.evSpaces).toBeNull();
+    }
+
+    const validZeroSubcounts = normalizeFeature(
+      'private-car-parks',
+      {
+        OBJECTID: 23,
+        Name: 'Ingram Street',
+        Operator: 'NCP',
+        Ownership: 'Private',
+        Total: 53,
+        Disabled: 0,
+        EV_spaces: 0,
+      },
+      [-4.244, 55.859],
+    );
+
+    expect(validZeroSubcounts.kind).toBe('car_park');
+    if (validZeroSubcounts.kind === 'car_park') {
+      expect(validZeroSubcounts.totalCapacity).toBe(53);
+      expect(validZeroSubcounts.disabledSpaces).toBe(0);
+      expect(validZeroSubcounts.evSpaces).toBe(0);
+    }
+
     const osmBay = normalizeFeature(
       'disabled-bays',
       {

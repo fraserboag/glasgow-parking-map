@@ -35,7 +35,7 @@ export const PARKING_LAYERS: LayerConfig[] = [
   {
     id: 'private-car-parks',
     name: 'Private & Other Car Parks',
-    shortName: 'Private & Other',
+    shortName: 'Private & Other Car Parks',
     description: 'Private multi-storey car parks (NCP, Q-Park, shopping centres) & NHS',
     category: 'car-parks',
     url: 'https://services2.arcgis.com/Ne8d9gKn5SJ3eAaw/arcgis/rest/services/Parking_spaces_city_centre/FeatureServer/1',

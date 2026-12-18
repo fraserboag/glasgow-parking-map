@@ -5,6 +5,7 @@ import {
   Check,
   ExternalLink,
   Link2,
+  MapPin,
   Navigation,
   ShieldAlert,
   X,
@@ -38,7 +39,7 @@ function DirectionsLink({ coordinates }: { coordinates: [number, number] | null 
       href={href}
       target="_blank"
       rel="noreferrer"
-      className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-sm font-semibold text-white shadow-xs transition hover:bg-brand-hover sm:text-xs"
+      className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-sm font-semibold text-white shadow-xs transition hover:bg-brand-hover"
     >
       <Navigation className="h-3.5 w-3.5" />
       Directions
@@ -71,12 +72,25 @@ function formatAddressWithPostcode(
   return joinCommaSeparated(cleanAddress, cleanPostcode);
 }
 
+function getHeaderLocation(feature: ParkingFeature): string | null {
+  switch (feature.kind) {
+    case 'car_park':
+    case 'ev_charger':
+      return formatAddressWithPostcode(feature.address, feature.postcode);
+    case 'parking_meter':
+    case 'parking_bay':
+      return feature.street?.trim() || null;
+    default:
+      return null;
+  }
+}
+
 function DetailRow({ label, value }: { label: string; value: string | number | null | undefined }) {
   if (value === null || value === undefined || value === '') return null;
   return (
-    <div className="flex items-start justify-between gap-3 py-1.5 text-sm sm:text-xs">
-      <span className="shrink-0 text-slate-500">{label}</span>
-      <span className="text-right font-medium text-slate-900">{value}</span>
+    <div className="grid grid-cols-[7.5rem_1fr] items-start gap-x-3 py-1.5 text-sm">
+      <span className="text-slate-500">{label}</span>
+      <span className="min-w-0 break-words font-medium text-slate-900">{value}</span>
     </div>
   );
 }
@@ -120,6 +134,7 @@ export function FeatureDetailPanel({
   const accentColor = layer?.color ?? PALETTE.carPark;
   const badgeTextColor =
     feature.layerId === 'parking-meters' ? PALETTE.parkingMeterInk : '#ffffff';
+  const headerLocation = getHeaderLocation(feature);
 
   const handleCopyLink = async () => {
     try {
@@ -144,7 +159,7 @@ export function FeatureDetailPanel({
       onClick={handleCopyLink}
       title="Copy shareable link"
       aria-label="Copy shareable link"
-      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-slate-600 shadow-xs transition hover:border-brand-border hover:bg-brand-soft hover:text-brand sm:text-xs"
+      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-slate-600 shadow-xs transition hover:border-brand-border hover:bg-brand-soft hover:text-brand"
     >
       {copied ? (
         <>
@@ -183,59 +198,81 @@ export function FeatureDetailPanel({
         <div>
           <div className="pr-8">
             <span
-              className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold uppercase tracking-wide sm:text-[10px]"
+              className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide"
               style={{ backgroundColor: accentColor, color: badgeTextColor }}
             >
               {layer?.shortName ?? 'Parking'}
             </span>
           </div>
-          <h2 className="mt-1.5 text-lg font-bold leading-snug text-slate-900 sm:text-base">
+          <h2 className="mt-1.5 text-lg font-bold leading-snug text-slate-900">
             {feature.name}
           </h2>
+          {headerLocation && (
+            <p className="mt-1 flex items-start gap-1.5 text-sm leading-snug text-slate-500">
+              <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
+              <span className="min-w-0 break-words">{headerLocation}</span>
+            </p>
+          )}
         </div>
 
         {/* Body by feature kind */}
         <div className="mt-3">
           {feature.kind === 'car_park' && (
             <>
-              {(feature.totalCapacity !== null ||
-                feature.disabledSpaces !== null ||
-                feature.evSpaces !== null) && (
-                <div className="mb-3 grid grid-cols-3 gap-2">
-                  <div className="rounded-xl bg-slate-50 p-2 text-center">
-                    <Car className="mx-auto h-4 w-4" style={{ color: PALETTE.carPark }} />
-                    <div className="mt-0.5 text-base font-bold text-slate-900 sm:text-sm">
-                      {feature.totalCapacity !== null
-                        ? feature.totalCapacity.toLocaleString()
-                        : '-'}
-                    </div>
-                    <div className="text-xs text-slate-500 sm:text-[10px]">Total</div>
+              <div className="mb-3 grid grid-cols-3 gap-2">
+                <div
+                  className="rounded-xl bg-slate-50 p-2 text-center"
+                  title={feature.totalCapacity === null ? 'Total spaces unknown' : undefined}
+                >
+                  <Car className="mx-auto h-4 w-4" style={{ color: PALETTE.carPark }} />
+                  <div
+                    className={`mt-0.5 text-base font-bold ${
+                      feature.totalCapacity !== null ? 'text-slate-900' : 'text-slate-400'
+                    }`}
+                    aria-label={feature.totalCapacity === null ? 'Unknown' : undefined}
+                  >
+                    {feature.totalCapacity !== null
+                      ? feature.totalCapacity.toLocaleString()
+                      : '?'}
                   </div>
-                  <div className="rounded-xl bg-slate-50 p-2 text-center">
-                    <WheelchairIcon className="mx-auto h-4 w-4" style={{ color: PALETTE.disabledBay }} />
-                    <div className="mt-0.5 text-base font-bold text-slate-900 sm:text-sm">
-                      {feature.disabledSpaces !== null ? feature.disabledSpaces : '-'}
-                    </div>
-                    <div className="text-xs text-slate-500 sm:text-[10px]">Blue Badge</div>
-                  </div>
-                  <div className="rounded-xl bg-slate-50 p-2 text-center">
-                    <Zap className="mx-auto h-4 w-4" style={{ color: PALETTE.evRapid }} />
-                    <div className="mt-0.5 text-base font-bold text-slate-900 sm:text-sm">
-                      {feature.evSpaces !== null ? feature.evSpaces : '-'}
-                    </div>
-                    <div className="text-xs text-slate-500 sm:text-[10px]">EV Bays</div>
-                  </div>
+                  <div className="text-xs text-slate-500">Total</div>
                 </div>
-              )}
+                <div
+                  className="rounded-xl bg-slate-50 p-2 text-center"
+                  title={feature.disabledSpaces === null ? 'Blue Badge bays unknown' : undefined}
+                >
+                  <WheelchairIcon className="mx-auto h-4 w-4" style={{ color: PALETTE.disabledBay }} />
+                  <div
+                    className={`mt-0.5 text-base font-bold ${
+                      feature.disabledSpaces !== null ? 'text-slate-900' : 'text-slate-400'
+                    }`}
+                    aria-label={feature.disabledSpaces === null ? 'Unknown' : undefined}
+                  >
+                    {feature.disabledSpaces !== null ? feature.disabledSpaces : '?'}
+                  </div>
+                  <div className="text-xs text-slate-500">Blue Badge</div>
+                </div>
+                <div
+                  className="rounded-xl bg-slate-50 p-2 text-center"
+                  title={feature.evSpaces === null ? 'EV bays unknown' : undefined}
+                >
+                  <Zap className="mx-auto h-4 w-4" style={{ color: PALETTE.evRapid }} />
+                  <div
+                    className={`mt-0.5 text-base font-bold ${
+                      feature.evSpaces !== null ? 'text-slate-900' : 'text-slate-400'
+                    }`}
+                    aria-label={feature.evSpaces === null ? 'Unknown' : undefined}
+                  >
+                    {feature.evSpaces !== null ? feature.evSpaces : '?'}
+                  </div>
+                  <div className="text-xs text-slate-500">EV Bays</div>
+                </div>
+              </div>
 
               <div className="divide-y divide-slate-100">
-                <DetailRow label="Control Type" value={feature.controlType} />
+                <DetailRow label="Type" value={feature.controlType} />
                 <DetailRow label="Operator" value={feature.operator} />
                 <DetailRow label="Ownership" value={feature.ownership !== 'Unknown' ? feature.ownership : null} />
-                <DetailRow
-                  label="Location"
-                  value={formatAddressWithPostcode(feature.address, feature.postcode)}
-                />
                 <DetailRow label="Nearby" value={feature.nearbyLandmarks} />
               </div>
 
@@ -247,7 +284,7 @@ export function FeatureDetailPanel({
                     href={feature.infoUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 sm:text-xs"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
                   >
                     <ExternalLink className="h-3.5 w-3.5" />
                     Tariffs &amp; Info
@@ -261,7 +298,6 @@ export function FeatureDetailPanel({
             <>
               <div className="divide-y divide-slate-100">
                 <DetailRow label="Zone" value={feature.zone} />
-                <DetailRow label="Street" value={feature.street} />
                 <DetailRow
                   label="Exact Location"
                   value={joinCommaSeparated(feature.location, feature.sideOfStreet)}
@@ -279,7 +315,6 @@ export function FeatureDetailPanel({
             <>
               <div className="divide-y divide-slate-100">
                 <DetailRow label="Bay Type" value={feature.bayType} />
-                <DetailRow label="Street" value={feature.street} />
                 <DetailRow
                   label="Spaces"
                   value={feature.spaces ?? (feature.isDisabled ? 'Multiple (count not specified)' : null)}
@@ -300,7 +335,7 @@ export function FeatureDetailPanel({
                     href={feature.infoUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 sm:text-xs"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
                   >
                     <ExternalLink className="h-3.5 w-3.5" />
                     View on OpenStreetMap
@@ -320,7 +355,7 @@ export function FeatureDetailPanel({
           {feature.kind === 'ev_charger' && (
             <>
               <div
-                className={`mb-3 flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-sm font-semibold sm:text-xs ${
+                className={`mb-3 flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-sm font-semibold ${
                   feature.isOperational
                     ? 'border-[#A7E6CE] bg-[#ECFAF4] text-[#064E3B]'
                     : 'border-slate-200 bg-slate-100 text-slate-700'
@@ -339,7 +374,7 @@ export function FeatureDetailPanel({
                 </span>
                 {feature.status && (
                   <span
-                    className={`rounded-full px-2 py-0.5 text-xs font-semibold sm:text-[10px] ${
+                    className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
                       feature.isOperational
                         ? 'bg-[#CCF2E4] text-[#064E3B]'
                         : 'bg-slate-200 text-slate-700'
@@ -352,11 +387,14 @@ export function FeatureDetailPanel({
 
               <div className="divide-y divide-slate-100">
                 {feature.connectors.length > 0 && (
-                  <div className="flex items-start justify-between gap-3 py-1.5 text-sm sm:text-xs">
-                    <span className="shrink-0 text-slate-500">Charger Types</span>
-                    <ul className="space-y-0.5 text-right font-medium text-slate-900">
+                  <div className="grid grid-cols-[7.5rem_1fr] items-start gap-x-3 py-1.5 text-sm">
+                    <span className="pt-0.5 text-slate-500">Charger Types</span>
+                    <ul className="flex min-w-0 flex-wrap gap-1.5">
                       {feature.connectors.map((conn, idx) => (
-                        <li key={`${conn.type}-${conn.powerKw ?? 'na'}-${idx}`}>
+                        <li
+                          key={`${conn.type}-${conn.powerKw ?? 'na'}-${idx}`}
+                          className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-800"
+                        >
                           {conn.quantity !== null ? `${conn.quantity}× ` : ''}
                           {conn.type}
                           {conn.powerKw !== null ? ` (${conn.powerKw} kW)` : ''}
@@ -369,10 +407,6 @@ export function FeatureDetailPanel({
                 <DetailRow label="Charging Points" value={feature.numberOfPoints} />
                 <DetailRow label="Access" value={feature.usageType} />
                 <DetailRow label="Tariff / Cost" value={feature.usageCost} />
-                <DetailRow
-                  label="Address"
-                  value={formatAddressWithPostcode(feature.address, feature.postcode)}
-                />
                 <DetailRow label="Notes" value={feature.accessComments} />
               </div>
 
@@ -384,7 +418,7 @@ export function FeatureDetailPanel({
                     href={feature.infoUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 sm:text-xs"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
                   >
                     <ExternalLink className="h-3.5 w-3.5" />
                     Charger Details
@@ -396,7 +430,7 @@ export function FeatureDetailPanel({
 
           {feature.kind === 'parking_zone' && (
             <>
-              <div className="mb-3 flex items-start gap-2 rounded-xl border border-[#F8C8CE] bg-[#FFF2F4] p-3 text-sm text-[#881D2B] sm:text-xs">
+              <div className="mb-3 flex items-start gap-2 rounded-xl border border-[#F8C8CE] bg-[#FFF2F4] p-3 text-sm text-[#881D2B]">
                 <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#D64556]" />
                 <p className="leading-relaxed">{feature.description}</p>
               </div>
@@ -414,7 +448,7 @@ export function FeatureDetailPanel({
                     href={feature.infoUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 sm:text-xs"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
                   >
                     <ExternalLink className="h-3.5 w-3.5" />
                     Check Vehicle Compliance
@@ -426,7 +460,7 @@ export function FeatureDetailPanel({
         </div>
 
         {/* Source footer */}
-        <div className="mt-3 flex items-center gap-1.5 border-t border-slate-100 pt-2.5 text-xs text-slate-400 sm:text-[10px]">
+        <div className="mt-3 flex items-center gap-1.5 border-t border-slate-100 pt-2.5 text-xs text-slate-400">
           <Building2 className="h-3 w-3" />
           <span>
             Source:{' '}

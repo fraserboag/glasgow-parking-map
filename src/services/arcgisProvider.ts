@@ -466,10 +466,42 @@ function cleanString(value: unknown): string | null {
 function cleanNumber(value: unknown): number | null {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   if (typeof value === 'string') {
-    const parsed = Number(value.trim());
+    const trimmed = value.trim();
+    if (trimmed.length === 0) return null;
+    const parsed = Number(trimmed);
     if (Number.isFinite(parsed)) return parsed;
   }
   return null;
+}
+
+/**
+ * Normalizes car park capacity counts from upstream ArcGIS attributes.
+ * Glasgow City Council's city-centre MSCP layer uses `Total: 1` (with `Disabled: 0`,
+ * `EV_spaces: 0`) as a placeholder for sites whose capacity isn't recorded (e.g.
+ * NHS Glasgow Royal Infirmary). Treat `Total <= 1` as unknown rather than showing "1".
+ */
+function cleanCarParkCapacities(raw: Record<string, unknown>): {
+  totalCapacity: number | null;
+  disabledSpaces: number | null;
+  evSpaces: number | null;
+} {
+  const rawTotal = cleanNumber(raw.Total);
+  const rawDisabled = cleanNumber(raw.Disabled);
+  const rawEv = cleanNumber(raw.EV_spaces);
+
+  if (rawTotal !== null && rawTotal <= 1) {
+    return {
+      totalCapacity: null,
+      disabledSpaces: rawDisabled !== null && rawDisabled > 0 ? rawDisabled : null,
+      evSpaces: rawEv !== null && rawEv > 0 ? rawEv : null,
+    };
+  }
+
+  return {
+    totalCapacity: rawTotal,
+    disabledSpaces: rawDisabled,
+    evSpaces: rawEv,
+  };
 }
 
 export function normalizeMatchKey(name: string): string {
@@ -580,6 +612,7 @@ export function normalizeFeature(
       const isMultiStorey = Boolean(rawWorktext?.toLowerCase().includes('multi'));
       const controlType =
         isMultiStorey && rawType ? `Multi-Storey · ${rawType}` : rawType ?? rawWorktext;
+      const { totalCapacity, disabledSpaces, evSpaces } = cleanCarParkCapacities(raw);
       const carPark: CarPark = {
         kind: 'car_park',
         id,
@@ -592,9 +625,9 @@ export function normalizeFeature(
         ownership: 'Council',
         controlType,
         nearbyLandmarks: cleanString(raw.WHATS_LOCA),
-        totalCapacity: cleanNumber(raw.Total),
-        disabledSpaces: cleanNumber(raw.Disabled),
-        evSpaces: cleanNumber(raw.EV_spaces),
+        totalCapacity,
+        disabledSpaces,
+        evSpaces,
         infoUrl: cleanString(raw.HYPERLINK),
         normalizedMatchKey: normalizeMatchKey(name),
       };
@@ -612,6 +645,7 @@ export function normalizeFeature(
             ? 'Public'
             : 'Unknown';
 
+      const { totalCapacity, disabledSpaces, evSpaces } = cleanCarParkCapacities(raw);
       const carPark: CarPark = {
         kind: 'car_park',
         id,
@@ -624,9 +658,9 @@ export function normalizeFeature(
         ownership,
         controlType: 'Multi-Storey Car Park',
         nearbyLandmarks: null,
-        totalCapacity: cleanNumber(raw.Total),
-        disabledSpaces: cleanNumber(raw.Disabled),
-        evSpaces: cleanNumber(raw.EV_spaces),
+        totalCapacity,
+        disabledSpaces,
+        evSpaces,
         infoUrl: null,
         normalizedMatchKey: normalizeMatchKey(name),
       };
