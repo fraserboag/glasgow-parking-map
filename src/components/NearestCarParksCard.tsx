@@ -1,11 +1,13 @@
 import { Car, MapPin, X, Zap } from 'lucide-react';
 import { WheelchairIcon } from './WheelchairIcon';
+import { PALETTE } from '../config/palette';
 import type { CarPark } from '../types/parking';
 import { formatDistance, type NearestCarParkItem } from '../utils/spatial';
 
 interface NearestCarParksCardProps {
   referenceLabel: string;
   items: NearestCarParkItem[];
+  isSidebarOpen?: boolean;
   onSelectCarPark: (carPark: CarPark) => void;
   onClose: () => void;
 }
@@ -13,6 +15,7 @@ interface NearestCarParksCardProps {
 export function NearestCarParksCard({
   referenceLabel,
   items,
+  isSidebarOpen = false,
   onSelectCarPark,
   onClose,
 }: NearestCarParksCardProps) {
@@ -22,13 +25,17 @@ export function NearestCarParksCard({
   return (
     <section
       aria-label="Nearest car parks"
-      className="absolute bottom-3 left-3 right-3 z-20 max-h-60 overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-xl ring-1 ring-slate-900/5 backdrop-blur sm:bottom-10 sm:left-4 sm:right-auto sm:w-84 sm:max-w-[calc(100%-2rem)]"
+      className={`absolute bottom-3 left-3 right-3 z-20 max-h-60 overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-xl ring-1 ring-slate-900/5 backdrop-blur transition-transform duration-200 ease-out sm:bottom-10 sm:left-4 sm:right-auto sm:w-84 sm:max-w-[calc(100%-2rem)] ${
+        isSidebarOpen ? 'md:translate-x-84' : 'translate-x-0'
+      }`}
     >
       <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/90 px-3.5 py-2">
         <div className="flex min-w-0 items-center gap-1.5">
-          <MapPin className="h-3.5 w-3.5 shrink-0 text-blue-700" />
+          <MapPin className="h-3.5 w-3.5 shrink-0 text-brand" />
           <h2 className="truncate text-xs font-bold text-slate-900">
-            Nearest to {referenceLabel}
+            {referenceLabel === 'your location'
+              ? 'Nearest car parks'
+              : `Nearest to ${referenceLabel}`}
           </h2>
         </div>
         <button
@@ -47,7 +54,7 @@ export function NearestCarParksCard({
             <button
               type="button"
               onClick={() => onSelectCarPark(carPark)}
-              className="flex w-full items-center justify-between gap-2 px-3.5 py-2 text-left transition hover:bg-blue-50/70"
+              className="flex w-full items-center justify-between gap-2 px-3.5 py-2 text-left transition hover:bg-brand-soft/70"
             >
               <div className="min-w-0">
                 <div className="truncate text-xs font-semibold text-slate-900">
@@ -56,24 +63,24 @@ export function NearestCarParksCard({
                 <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[10px] text-slate-500">
                   {carPark.totalCapacity !== null && (
                     <span className="inline-flex items-center gap-0.5">
-                      <Car className="h-3 w-3 text-blue-600" />
+                      <Car className="h-3 w-3" style={{ color: PALETTE.carPark }} />
                       {carPark.totalCapacity}
                     </span>
                   )}
                   {carPark.disabledSpaces !== null && carPark.disabledSpaces > 0 && (
                     <span className="inline-flex items-center gap-0.5">
-                      <WheelchairIcon className="h-3 w-3 text-sky-600" />
+                      <WheelchairIcon className="h-3 w-3" style={{ color: PALETTE.disabledBay }} />
                       {carPark.disabledSpaces}
                     </span>
                   )}
                   {carPark.evSpaces !== null && carPark.evSpaces > 0 && (
                     <span className="inline-flex items-center gap-0.5">
-                      <Zap className="h-3 w-3 text-emerald-600" />
+                      <Zap className="h-3 w-3" style={{ color: PALETTE.evRapid }} />
                       {carPark.evSpaces} EV
                     </span>
                   )}
                   {insideLez === false && (
-                    <span className="rounded bg-emerald-50 px-1 py-0.2 font-medium text-emerald-700">
+                    <span className="rounded bg-[#ECFAF4] px-1 py-0.2 font-medium text-[#0D7A67]">
                       Outside LEZ
                     </span>
                   )}

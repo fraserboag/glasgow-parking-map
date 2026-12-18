@@ -96,10 +96,10 @@ export function SearchBar({
           }}
           placeholder="Search Glasgow street, postcode, or landmark…"
           aria-label="Search Glasgow address or postcode"
-          className="w-full rounded-xl border border-slate-200 bg-white/95 py-2.5 pl-9 pr-9 text-sm text-slate-900 shadow-md backdrop-blur placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+          className="w-full rounded-xl border border-slate-200 bg-white/95 py-2.5 pl-9 pr-9 text-sm text-slate-900 shadow-md backdrop-blur placeholder:text-slate-400 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
         />
         {isSearching ? (
-          <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-blue-600" />
+          <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-brand" />
         ) : query ? (
           <button
             type="button"
@@ -137,9 +137,9 @@ export function SearchBar({
                         setQuery(item.shortName);
                         setIsOpen(false);
                       }}
-                      className="flex w-full items-start gap-2.5 px-3.5 py-2.5 text-left transition hover:bg-blue-50/70"
+                      className="flex w-full items-start gap-2.5 px-3.5 py-2.5 text-left transition hover:bg-brand-soft/70"
                     >
-                      <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
+                      <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
                       <div className="min-w-0">
                         <div className="truncate text-sm font-medium text-slate-900">
                           {item.shortName}
@@ -158,20 +158,32 @@ export function SearchBar({
         )}
       </div>
 
-      <button
-        type="button"
-        onClick={onLocateMe}
-        disabled={isLocating}
-        title="Center map on my location"
-        aria-label="Locate me"
-        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white/95 text-slate-700 shadow-md backdrop-blur transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 disabled:opacity-60"
-      >
-        {isLocating ? (
-          <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
-        ) : (
-          <Crosshair className="h-4 w-4" />
+      <div className="relative shrink-0">
+        <button
+          type="button"
+          onClick={onLocateMe}
+          disabled={isLocating}
+          aria-label="Show my location"
+          aria-describedby="locate-me-tooltip"
+          className="peer flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white/95 text-slate-700 shadow-md backdrop-blur transition hover:border-brand-border hover:bg-brand-soft hover:text-brand disabled:opacity-60"
+        >
+          {isLocating ? (
+            <Loader2 className="h-4 w-4 animate-spin text-brand" />
+          ) : (
+            <Crosshair className="h-4 w-4" />
+          )}
+        </button>
+
+        {!locateError && (
+          <span
+            id="locate-me-tooltip"
+            role="tooltip"
+            className="pointer-events-none absolute right-0 top-full z-30 mt-1.5 translate-y-0.5 whitespace-nowrap rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-white opacity-0 shadow-lg transition duration-100 peer-hover:translate-y-0 peer-hover:opacity-100 peer-focus-visible:translate-y-0 peer-focus-visible:opacity-100 md:left-1/2 md:right-auto md:-translate-x-1/2"
+          >
+            {isLocating ? 'Locating…' : 'Show my location'}
+          </span>
         )}
-      </button>
+      </div>
 
       {locateError && (
         <div className="absolute left-0 top-full mt-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-800 shadow">

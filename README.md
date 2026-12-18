@@ -41,7 +41,6 @@ This repository includes production Vercel configuration out of the box:
   - **EV Charging Stations** (city-wide public EV chargers at petrol stations, supermarkets, car parks & on-street bays via Open Charge Map, colour-coded by charging speed)
   - **Blue Badge Bays** (official city centre Blue Badge bays combined with community-mapped OpenStreetMap bays across Greater Glasgow, plus car park Blue Badge bay filtering)
   - **Low Emission Zone (LEZ)** (official Glasgow City Centre LEZ boundary)
-  - **City Centre On-Street Spaces** (3,273 spaces, lazy-loaded with automatic ArcGIS `resultOffset` pagination)
 - **Rich Inspection Panel:** Clean, human-readable labels (no raw uppercase GIS field names), capacity summaries, direct Google Maps directions, and official `glasgow.gov.uk` links.
 - **Glasgow Address & Postcode Search:** Debounced Glasgow-bounded search via `/api/geocode` (Photon with Nominatim fallback), plus a **Locate Me** geolocation button.
 - **Snapshot-First Caching & Pagination:** Instant render from bundled GeoJSON snapshots with 7-day `localStorage` background revalidation, diff-only updates, and automatic ArcGIS `exceededTransferLimit` pagination.

@@ -1,11 +1,11 @@
 {
   "name": "Glasgow Parking Map",
   "short_name": "Glasgow Parking",
-  "description": "Interactive map of Glasgow car parks, multi-storey car parks, on-street bays, parking meters, Park & Ride sites, EV chargers, and the Low Emission Zone.",
+  "description": "Interactive map of Glasgow car parks, multi-storey car parks, parking meters, Blue Badge bays, Park & Ride sites, EV chargers, and the Low Emission Zone.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#f8fafc",
-  "theme_color": "#1d4ed8",
+  "theme_color": "#1E50B5",
   "lang": "en-GB",
   "icons": [
     {

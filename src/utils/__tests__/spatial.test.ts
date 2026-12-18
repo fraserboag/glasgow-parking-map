@@ -13,7 +13,6 @@ import {
   isFeatureVisible,
   isPointInsidePolygons,
   reconcileCarParkLayers,
-  reconcileCityCentreOnStreetLayer,
 } from '../spatial';
 
 const SQUARE_LEZ: FeatureCollection = {
@@ -128,61 +127,6 @@ describe('spatial utilities', () => {
     // Private & Other excludes City Parking duplicate and keeps Buchanan Galleries
     expect(privateFc?.features).toHaveLength(1);
     expect(privateFc?.features[0].properties?.Name).toBe('Buchanan Galleries');
-  });
-
-  it('merges non-duplicate OSM Blue Badge bays within the city centre extent into city-centre-on-street-all', () => {
-    const rawOnStreet: FeatureCollection = {
-      type: 'FeatureCollection',
-      features: [
-        {
-          type: 'Feature',
-          geometry: { type: 'Point', coordinates: [-4.27, 55.855] },
-          properties: { OBJECTID: 1, type: 'regular', disabled: '0' },
-        },
-        {
-          type: 'Feature',
-          geometry: { type: 'Point', coordinates: [-4.24, 55.868] },
-          properties: { OBJECTID: 2, type: 'disabled', disabled: '0' },
-        },
-      ],
-    };
-
-    const rawDisabledBays: FeatureCollection = {
-      type: 'FeatureCollection',
-      features: [
-        // Council bay (already in rawOnStreet -> skipped)
-        {
-          type: 'Feature',
-          geometry: { type: 'Point', coordinates: [-4.24, 55.868] },
-          properties: { source: 'council', sourceId: 'gcc/2' },
-        },
-        // OSM bay within 20m of existing council disabled bay -> deduplicated
-        {
-          type: 'Feature',
-          geometry: { type: 'Point', coordinates: [-4.24005, 55.86802] },
-          properties: { source: 'osm', sourceId: 'node/dup' },
-        },
-        // OSM bay inside city centre extent and not a duplicate -> included
-        {
-          type: 'Feature',
-          geometry: { type: 'Point', coordinates: [-4.255, 55.861] },
-          properties: { source: 'osm', sourceId: 'way/99', capacity: 2 },
-        },
-        // OSM bay outside city centre extent -> excluded
-        {
-          type: 'Feature',
-          geometry: { type: 'Point', coordinates: [-4.33, 55.88] },
-          properties: { source: 'osm', sourceId: 'way/outside' },
-        },
-      ],
-    };
-
-    const merged = reconcileCityCentreOnStreetLayer(rawOnStreet, rawDisabledBays);
-    expect(merged?.features).toHaveLength(3);
-    const added = merged?.features[2];
-    expect(added?.properties?.source).toBe('osm');
-    expect(added?.properties?.sourceId).toBe('way/99');
-    expect(added?.properties?.type).toBe('disabled');
   });
 
   it('does not falsely mark car parks as Outside LEZ when LEZ boundary is unavailable', () => {
@@ -462,7 +406,6 @@ describe('spatial utilities', () => {
       'ev-chargers': false,
       'disabled-bays': false,
       'lez-zone': false,
-      'city-centre-on-street-all': false,
     };
 
     const meter: ParkingMeter = {

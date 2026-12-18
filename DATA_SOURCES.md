@@ -110,21 +110,7 @@ All endpoints below were verified to return **HTTP 200**, valid **GeoJSON** (`f=
 | `Location` | Site Name | e.g., `Easterhouse Park and Ride` |
 | `Status` | Status | `Current` |
 
-### 6. City Centre On-Street Spaces (`city-centre-on-street-all`)
-- **URL:** `https://services2.arcgis.com/Ne8d9gKn5SJ3eAaw/arcgis/rest/services/Parking_spaces_city_centre/FeatureServer/2`
-- **Geometry:** `Point`
-- **Feature Count:** 3,273 (`maxRecordCount: 1000` → **requires ArcGIS `resultOffset` pagination across 4 pages**)
-- **Default Visibility:** Off (lazy-loaded on toggle to keep initial load fast)
-- **Field Mapping:**
-
-| Raw ArcGIS Field | Friendly Label | Notes |
-|---|---|---|
-| `OBJECTID` | ID | Unique ID |
-| `type` | Space Type | `regular`, `disabled` (88 bays), `SfP`, etc. |
-| `disabled` | Disabled Bay | Legacy `"0"` flag; disabled bays are tagged via `type="disabled"` |
-| `total` | Spaces | Space count at location |
-
-### 7. Blue Badge Bays (`disabled-bays`)
+### 6. Blue Badge Bays (`disabled-bays`)
 - **URL:** `/api/parking-layer?id=disabled-bays` (Edge-cached proxy merging GlasgowGIS city-centre disabled bays + OpenStreetMap Overpass)
 - **Geometry:** `Point` (node coordinates & polygon centroids)
 - **Feature Count:** ~633 locations across Greater Glasgow (88 official Glasgow City Council city-centre on-street bays + ~420 individual OpenStreetMap bays + ~125 deduplicated OpenStreetMap car parks/lots with Blue Badge spaces)
@@ -132,7 +118,7 @@ All endpoints below were verified to return **HTTP 200**, valid **GeoJSON** (`f=
 - **Licence:** Glasgow City Council ([OGL v3](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/)) & OpenStreetMap contributors ([ODbL](https://opendatacommons.org/licenses/odbl/))
 - **Note:** Glasgow City Council's `Traffic_Operations_Edit_Layers` service (which includes city-wide disabled bays) is currently behind an expired `utility.arcgis.com` proxy (`500 CONT_0044`). This layer combines the 88 official council city-centre disabled bays with community-mapped bays across the wider city (deduplicating OSM points within 20 m of a council bay).
 
-### 8. EV Charging Stations (`ev-chargers`)
+### 7. EV Charging Stations (`ev-chargers`)
 - **URL:** `/api/parking-layer?id=ev-chargers` (Edge-cached proxy for Open Charge Map v3 POI API, keeping `OCM_API_KEY` server-side)
 - **Geometry:** `Point`
 - **Default Visibility:** Off (toggleable from the map layers sidebar; also highlights car parks with EV charging bays when enabled)
@@ -142,7 +128,7 @@ All endpoints below were verified to return **HTTP 200**, valid **GeoJSON** (`f=
 
 ## 3. Snapshot-First Loading, Persistent Caching & Background Revalidation
 
-- **Snapshot-First Instant Render:** All 8 layers include bundled static GeoJSON snapshots under `public/data/fallback/` (refreshable via `npm run update-snapshots`). Layers render immediately from their local snapshot without waiting on upstream APIs.
+- **Snapshot-First Instant Render:** All 7 layers include bundled static GeoJSON snapshots under `public/data/fallback/` (refreshable via `npm run update-snapshots`). Layers render immediately from their local snapshot without waiting on upstream APIs.
 - **Infrequent Background Revalidation (7-Day TTL):** Because parking infrastructure changes infrequently, `src/services/arcgisProvider.ts` persists the last live check timestamp in `localStorage` with a 7-day TTL (and a 1-hour backoff if a live check fails). Subsequent visits within 7 days serve the snapshot or cached live delta with **zero** live API requests.
 - **Diff-Only Dynamic Updates:** When a background live check does run, the response is deterministically compared against the currently displayed GeoJSON (`hasFeatureCollectionChanged`). The map only updates dynamically if geometries or attributes actually differ; if identical, only a tiny timestamp marker is saved in `localStorage`.
 - **Pagination & Edge Proxy:** When querying live endpoints, `src/services/arcgisProvider.ts` (and the 24h edge-cached `/api/parking-layer` proxy in production) handles `exceededTransferLimit` pagination via `resultOffset`.

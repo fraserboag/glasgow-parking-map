@@ -1,6 +1,13 @@
 @import "tailwindcss";
 @import "maplibre-gl/dist/maplibre-gl.css";
 
+@theme {
+  --color-brand: #1E50B5;
+  --color-brand-hover: #174099;
+  --color-brand-soft: #EEF4FF;
+  --color-brand-border: #BFDBFE;
+}
+
 html,
 body,
 #root {
@@ -11,8 +18,16 @@ body,
   overflow: hidden;
 }
 
+.maplibregl-ctrl-top-right .maplibregl-ctrl {
+  margin: 16px 16px 0 0;
+}
+
 @media (max-width: 639px) {
   .maplibregl-ctrl-top-right {
     top: 60px;
+  }
+
+  .maplibregl-ctrl-top-right .maplibregl-ctrl {
+    margin: 10px 12px 0 0;
   }
 }

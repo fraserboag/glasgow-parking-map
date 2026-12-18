@@ -2,14 +2,15 @@ import { useEffect } from 'react';
 import {
   AlertCircle,
   Database,
-  Layers,
   Loader2,
+  TrainFront,
   X,
   Zap,
 } from 'lucide-react';
 import { WheelchairIcon } from './WheelchairIcon';
 import { CATEGORY_LABELS, PARKING_LAYERS } from '../config/layers';
 import { GLASGOW_LANDMARKS } from '../config/landmarks';
+import { PALETTE } from '../config/palette';
 import type { LayerCategory, LayerConfig, LayerId, LayerLoadState } from '../types/parking';
 
 interface LayerSidebarProps {
@@ -28,7 +29,7 @@ interface LayerSidebarProps {
   onOpenGuide: () => void;
 }
 
-const CATEGORY_ORDER: LayerCategory[] = ['car-parks', 'on-street', 'other'];
+const CATEGORY_ORDER: LayerCategory[] = ['car-parks', 'other-parking', 'misc'];
 
 function LegendSwatch({ layer }: { layer: LayerConfig }) {
   if (layer.geometryType === 'polygon') {
@@ -55,7 +56,7 @@ function LegendSwatch({ layer }: { layer: LayerConfig }) {
   if (layer.id === 'ev-chargers') {
     return (
       <span
-        className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 border-white text-white shadow-sm ring-1 ring-slate-900/10"
+        className="inline-flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full border-[1.5px] border-white text-white shadow-xs ring-1 ring-slate-900/15"
         style={{ backgroundColor: layer.color }}
         aria-hidden="true"
       >
@@ -66,11 +67,22 @@ function LegendSwatch({ layer }: { layer: LayerConfig }) {
   if (layer.id === 'disabled-bays') {
     return (
       <span
-        className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 border-white text-white shadow-sm ring-1 ring-slate-900/10"
+        className="inline-flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full border-[1.5px] border-white text-white shadow-xs ring-1 ring-slate-900/15"
         style={{ backgroundColor: layer.color }}
         aria-hidden="true"
       >
         <WheelchairIcon className="h-2.5 w-2.5" />
+      </span>
+    );
+  }
+  if (layer.id === 'park-and-ride') {
+    return (
+      <span
+        className="inline-flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full border-[1.5px] border-white text-white shadow-xs ring-1 ring-slate-900/15"
+        style={{ backgroundColor: layer.color }}
+        aria-hidden="true"
+      >
+        <TrainFront className="h-2.5 w-2.5" strokeWidth={2.4} />
       </span>
     );
   }
@@ -79,7 +91,7 @@ function LegendSwatch({ layer }: { layer: LayerConfig }) {
 
   return (
     <span
-      className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 border-white text-[8px] font-bold text-white shadow-sm ring-1 ring-slate-900/10"
+      className="inline-flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full border-[1.5px] border-white text-[9px] font-bold leading-none text-white shadow-xs ring-1 ring-slate-900/15"
       style={{ backgroundColor: layer.color }}
       aria-hidden="true"
     >
@@ -126,16 +138,21 @@ export function LayerSidebar({
 
       <aside
         aria-label="Map layers and legend"
-        className={`fixed inset-y-0 left-0 z-40 flex w-80 max-w-[88vw] flex-col border-r border-slate-200 bg-white shadow-2xl transition-transform duration-200 ease-out md:static md:z-20 md:w-84 md:shadow-none ${
-          isOpen ? 'translate-x-0' : '-translate-x-full md:hidden'
+        aria-hidden={!isOpen}
+        inert={!isOpen || undefined}
+        className={`fixed inset-y-0 left-0 z-40 flex w-80 max-w-[88vw] flex-col border-r border-slate-200 bg-white shadow-2xl transition-transform duration-200 ease-out md:w-84 ${
+          isOpen ? 'translate-x-0' : '-translate-x-full pointer-events-none'
         }`}
       >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3.5">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-700 text-white shadow-sm">
-              <Layers className="h-5 w-5" />
-            </div>
+            <img
+              src="/favicon.svg"
+              alt=""
+              aria-hidden="true"
+              className="h-9 w-9 shrink-0 rounded-[9px] shadow-sm"
+            />
             <div>
               <h1 className="text-sm font-bold leading-tight text-slate-900">
                 Glasgow Parking Map
@@ -169,6 +186,39 @@ export function LayerSidebar({
                   {CATEGORY_LABELS[category]}
                 </h2>
                 <div className="space-y-2">
+                  {category === 'misc' && (
+                    <div
+                      className={`rounded-xl border p-2.5 transition ${
+                        showLandmarks
+                          ? 'border-slate-200 bg-white shadow-xs'
+                          : 'border-transparent bg-slate-50/70 hover:bg-slate-100/70'
+                      }`}
+                    >
+                      <label className="flex cursor-pointer items-start gap-2.5">
+                        <input
+                          type="checkbox"
+                          checked={showLandmarks}
+                          onChange={onToggleLandmarks}
+                          className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-brand focus:ring-brand"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 border-white bg-slate-700 shadow-sm ring-1 ring-slate-900/10"
+                              aria-hidden="true"
+                            />
+                            <span className="truncate text-xs font-semibold text-slate-800">
+                              Reference Landmarks
+                            </span>
+                          </div>
+                          <div className="mt-1 text-[10px] text-slate-400">
+                            {GLASGOW_LANDMARKS.length} landmarks
+                          </div>
+                        </div>
+                      </label>
+                    </div>
+                  )}
+
                   {layers.map((layer) => {
                     const checked = visibility[layer.id];
                     const state = loadStates[layer.id];
@@ -209,7 +259,7 @@ export function LayerSidebar({
                             type="checkbox"
                             checked={checked}
                             onChange={() => onToggleLayer(layer.id)}
-                            className="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                            className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-brand focus:ring-brand"
                           />
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-2">
@@ -225,7 +275,7 @@ export function LayerSidebar({
                               (state.status === 'loaded' && (checked || state.isFallback))) && (
                               <div className="mt-1 flex items-center justify-between text-[10px]">
                                 {state.status === 'loading' && (
-                                  <span className="inline-flex items-center gap-1 text-blue-600">
+                                  <span className="inline-flex items-center gap-1 text-brand">
                                     <Loader2 className="h-3 w-3 animate-spin" />
                                     Loading…
                                   </span>
@@ -284,10 +334,10 @@ export function LayerSidebar({
                                 <div
                                   className={`mt-1 flex items-center gap-1 text-[10px] font-medium ${
                                     showEvFilter && showDisabledFilter
-                                      ? 'text-teal-700'
+                                      ? 'text-[#0D7A67]'
                                       : showEvFilter
-                                        ? 'text-emerald-700'
-                                        : 'text-sky-700'
+                                        ? 'text-[#0D7A67]'
+                                        : 'text-[#1987BD]'
                                   }`}
                                 >
                                   {showEvFilter && <Zap className="h-2.5 w-2.5 shrink-0 fill-current" />}
@@ -300,15 +350,24 @@ export function LayerSidebar({
                             {layer.id === 'ev-chargers' && checked && (
                               <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[10px] text-slate-500">
                                 <span className="inline-flex items-center gap-1">
-                                  <span className="h-2.5 w-2.5 rounded-full bg-[#064e3b]" />
+                                  <span
+                                    className="h-2.5 w-2.5 rounded-full ring-1 ring-slate-900/15"
+                                    style={{ backgroundColor: PALETTE.evUltraRapid }}
+                                  />
                                   100kW+
                                 </span>
                                 <span className="inline-flex items-center gap-1">
-                                  <span className="h-2.5 w-2.5 rounded-full bg-[#16a34a]" />
+                                  <span
+                                    className="h-2.5 w-2.5 rounded-full ring-1 ring-slate-900/15"
+                                    style={{ backgroundColor: PALETTE.evRapid }}
+                                  />
                                   43–99kW
                                 </span>
                                 <span className="inline-flex items-center gap-1">
-                                  <span className="h-2.5 w-2.5 rounded-full bg-[#4ade80]" />
+                                  <span
+                                    className="h-2.5 w-2.5 rounded-full ring-1 ring-slate-900/15"
+                                    style={{ backgroundColor: PALETTE.evFastSlow }}
+                                  />
                                   Fast/Slow
                                 </span>
                               </div>
@@ -318,39 +377,6 @@ export function LayerSidebar({
                       </div>
                     );
                   })}
-
-                  {category === 'other' && (
-                    <div
-                      className={`rounded-xl border p-2.5 transition ${
-                        showLandmarks
-                          ? 'border-slate-200 bg-white shadow-xs'
-                          : 'border-transparent bg-slate-50/70 hover:bg-slate-100/70'
-                      }`}
-                    >
-                      <label className="flex cursor-pointer items-start gap-2.5">
-                        <input
-                          type="checkbox"
-                          checked={showLandmarks}
-                          onChange={onToggleLandmarks}
-                          className="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2">
-                            <span
-                              className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 border-white bg-slate-700 shadow-sm ring-1 ring-slate-900/10"
-                              aria-hidden="true"
-                            />
-                            <span className="truncate text-xs font-semibold text-slate-800">
-                              City Landmarks
-                            </span>
-                          </div>
-                          <div className="mt-1 text-[10px] text-slate-400">
-                            {GLASGOW_LANDMARKS.length} landmarks
-                          </div>
-                        </div>
-                      </label>
-                    </div>
-                  )}
                 </div>
               </section>
             );

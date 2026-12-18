@@ -5,15 +5,14 @@ import {
   Check,
   ExternalLink,
   Link2,
-  MapPin,
   Navigation,
   ShieldAlert,
-  TrainFront,
   X,
   Zap,
 } from 'lucide-react';
 import { WheelchairIcon } from './WheelchairIcon';
 import { LAYER_BY_ID } from '../config/layers';
+import { PALETTE } from '../config/palette';
 import type { EvPowerTier, ParkingFeature } from '../types/parking';
 
 const POWER_TIER_LABELS: Record<EvPowerTier, string> = {
@@ -39,7 +38,7 @@ function DirectionsLink({ coordinates }: { coordinates: [number, number] | null 
       href={href}
       target="_blank"
       rel="noreferrer"
-      className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-800"
+      className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-brand-hover"
     >
       <Navigation className="h-3.5 w-3.5" />
       Directions
@@ -76,7 +75,9 @@ export function FeatureDetailPanel({
   if (!feature) return null;
 
   const layer = LAYER_BY_ID[feature.layerId];
-  const accentColor = layer?.color ?? '#1d4ed8';
+  const accentColor = layer?.color ?? PALETTE.carPark;
+  const badgeTextColor =
+    feature.layerId === 'parking-meters' ? PALETTE.parkingMeterInk : '#ffffff';
 
   const handleCopyLink = async () => {
     try {
@@ -103,8 +104,8 @@ export function FeatureDetailPanel({
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <span
-              className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white"
-              style={{ backgroundColor: accentColor }}
+              className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide"
+              style={{ backgroundColor: accentColor, color: badgeTextColor }}
             >
               {layer?.shortName ?? 'Parking'}
             </span>
@@ -118,7 +119,7 @@ export function FeatureDetailPanel({
               onClick={handleCopyLink}
               title="Copy shareable link"
               aria-label="Copy shareable link"
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 shadow-xs transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 shadow-xs transition hover:border-brand-border hover:bg-brand-soft hover:text-brand"
             >
               {copied ? (
                 <>
@@ -152,7 +153,7 @@ export function FeatureDetailPanel({
                 feature.evSpaces !== null) && (
                 <div className="mb-3 grid grid-cols-3 gap-2">
                   <div className="rounded-xl bg-slate-50 p-2 text-center">
-                    <Car className="mx-auto h-4 w-4 text-blue-600" />
+                    <Car className="mx-auto h-4 w-4" style={{ color: PALETTE.carPark }} />
                     <div className="mt-0.5 text-sm font-bold text-slate-900">
                       {feature.totalCapacity !== null
                         ? feature.totalCapacity.toLocaleString()
@@ -161,14 +162,14 @@ export function FeatureDetailPanel({
                     <div className="text-[10px] text-slate-500">Total</div>
                   </div>
                   <div className="rounded-xl bg-slate-50 p-2 text-center">
-                    <WheelchairIcon className="mx-auto h-4 w-4 text-sky-600" />
+                    <WheelchairIcon className="mx-auto h-4 w-4" style={{ color: PALETTE.disabledBay }} />
                     <div className="mt-0.5 text-sm font-bold text-slate-900">
                       {feature.disabledSpaces !== null ? feature.disabledSpaces : '-'}
                     </div>
                     <div className="text-[10px] text-slate-500">Blue Badge</div>
                   </div>
                   <div className="rounded-xl bg-slate-50 p-2 text-center">
-                    <Zap className="mx-auto h-4 w-4 text-emerald-600" />
+                    <Zap className="mx-auto h-4 w-4" style={{ color: PALETTE.evRapid }} />
                     <div className="mt-0.5 text-sm font-bold text-slate-900">
                       {feature.evSpaces !== null ? feature.evSpaces : '-'}
                     </div>
@@ -205,13 +206,8 @@ export function FeatureDetailPanel({
 
           {feature.kind === 'parking_meter' && (
             <>
-              {feature.zone && (
-                <div className="mb-3 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
-                  <MapPin className="h-4 w-4 shrink-0 text-amber-600" />
-                  <span>{feature.zone}</span>
-                </div>
-              )}
               <div className="divide-y divide-slate-100">
+                <DetailRow label="Zone" value={feature.zone} />
                 <DetailRow label="Street" value={feature.street} />
                 <DetailRow label="Exact Location" value={feature.location} />
                 <DetailRow label="Side of Street" value={feature.sideOfStreet} />
@@ -229,7 +225,10 @@ export function FeatureDetailPanel({
               <div className="divide-y divide-slate-100">
                 <DetailRow label="Bay Type" value={feature.bayType} />
                 <DetailRow label="Street" value={feature.street} />
-                <DetailRow label="Spaces" value={feature.spaces} />
+                <DetailRow
+                  label="Spaces"
+                  value={feature.spaces ?? (feature.isDisabled ? 'Multiple (count not specified)' : null)}
+                />
                 <DetailRow label="Area" value={feature.area} />
                 <DetailRow label="Access" value={feature.access} />
                 <DetailRow label="Operator" value={feature.operator} />
@@ -256,15 +255,9 @@ export function FeatureDetailPanel({
           )}
 
           {feature.kind === 'park_and_ride' && (
-            <>
-              <div className="mb-3 flex items-center gap-2 rounded-xl bg-pink-50 px-3 py-2 text-xs font-medium text-pink-900">
-                <TrainFront className="h-4 w-4 shrink-0 text-pink-700" />
-                <span>Status: {feature.status}</span>
-              </div>
-              <div className="mt-3">
-                <DirectionsLink coordinates={feature.coordinates} />
-              </div>
-            </>
+            <div>
+              <DirectionsLink coordinates={feature.coordinates} />
+            </div>
           )}
 
           {feature.kind === 'ev_charger' && (
@@ -272,14 +265,14 @@ export function FeatureDetailPanel({
               <div
                 className={`mb-3 flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-semibold ${
                   feature.isOperational
-                    ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                    ? 'border-[#A7E6CE] bg-[#ECFAF4] text-[#064E3B]'
                     : 'border-slate-200 bg-slate-100 text-slate-700'
                 }`}
               >
                 <span className="inline-flex items-center gap-1.5">
                   <Zap
                     className={`h-4 w-4 shrink-0 ${
-                      feature.isOperational ? 'text-emerald-600' : 'text-slate-500'
+                      feature.isOperational ? 'text-[#0D7A67]' : 'text-slate-500'
                     }`}
                   />
                   <span>
@@ -291,7 +284,7 @@ export function FeatureDetailPanel({
                   <span
                     className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                       feature.isOperational
-                        ? 'bg-emerald-100 text-emerald-800'
+                        ? 'bg-[#CCF2E4] text-[#064E3B]'
                         : 'bg-slate-200 text-slate-700'
                     }`}
                   >
@@ -343,8 +336,8 @@ export function FeatureDetailPanel({
 
           {feature.kind === 'parking_zone' && (
             <>
-              <div className="mb-3 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-900">
-                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+              <div className="mb-3 flex items-start gap-2 rounded-xl border border-[#F8C8CE] bg-[#FFF2F4] p-3 text-xs text-[#881D2B]">
+                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#D64556]" />
                 <p className="leading-relaxed">{feature.description}</p>
               </div>
               <div className="divide-y divide-slate-100">

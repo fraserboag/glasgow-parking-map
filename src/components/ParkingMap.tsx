@@ -6,6 +6,8 @@ import {
   GLASGOW_CENTER,
   GLASGOW_DEFAULT_ZOOM,
   GLASGOW_MAX_BOUNDS,
+  GLASGOW_MAX_ZOOM,
+  GLASGOW_MIN_ZOOM,
   PARKING_LAYERS,
 } from '../config/layers';
 import {
@@ -90,8 +92,8 @@ export function ParkingMap({
         style: CARTO_VOYAGER_STYLE,
         center: initialCenter ?? GLASGOW_CENTER,
         zoom: initialZoom ?? GLASGOW_DEFAULT_ZOOM,
-        minZoom: 10,
-        maxZoom: 19,
+        minZoom: GLASGOW_MIN_ZOOM,
+        maxZoom: GLASGOW_MAX_ZOOM,
         maxBounds: GLASGOW_MAX_BOUNDS,
         attributionControl: false,
       });
@@ -154,6 +156,31 @@ export function ParkingMap({
             event.lngLat.lng,
             event.lngLat.lat,
           ];
+
+          if (entry.clusterSourceId) {
+            const clusterId = Number(hit.properties?.cluster_id);
+            const source = map.getSource(entry.clusterSourceId) as
+              | maplibregl.GeoJSONSource
+              | undefined;
+            if (source && Number.isFinite(clusterId)) {
+              void source
+                .getClusterExpansionZoom(clusterId)
+                .then((expansionZoom) => {
+                  map.easeTo({
+                    center: coords,
+                    zoom: Math.min(Math.max(expansionZoom, map.getZoom() + 1), GLASGOW_MAX_ZOOM),
+                  });
+                })
+                .catch(() => {
+                  map.easeTo({
+                    center: coords,
+                    zoom: Math.min(map.getZoom() + 1.5, GLASGOW_MAX_ZOOM),
+                  });
+                });
+            }
+            return;
+          }
+
           const normalized = normalizeFeature(
             entry.layerId,
             (hit.properties ?? {}) as Record<string, unknown>,
@@ -239,9 +266,11 @@ export function ParkingMap({
         const vis =
           visibility[layer.id] || showEvCarParks || showDisabledCarParks ? 'visible' : 'none';
         const suffixIds = [
+          `layer-${layer.id}-pin`,
           `layer-${layer.id}-circle`,
           `layer-${layer.id}-label`,
-          `layer-${layer.id}-count`,
+          `layer-${layer.id}-cluster`,
+          `layer-${layer.id}-cluster-count`,
           `layer-${layer.id}-line`,
           `layer-${layer.id}-fill`,
           `layer-${layer.id}-outline`,
@@ -365,7 +394,7 @@ export function ParkingMap({
 
     const el = document.createElement('div');
     el.className =
-      'h-4 w-4 rounded-full border-2 border-white bg-rose-600 shadow-lg ring-4 ring-rose-500/25';
+      'h-4 w-4 rounded-full border-2 border-white bg-[#E05363] shadow-lg ring-4 ring-[#E05363]/25';
 
     searchMarkerRef.current = new maplibregl.Marker({ element: el })
       .setLngLat(searchMarker)
@@ -380,7 +409,7 @@ export function ParkingMap({
     userMarkerRef.current?.remove();
     const el = document.createElement('div');
     el.className =
-      'h-4 w-4 rounded-full border-2 border-white bg-blue-600 shadow-lg ring-4 ring-blue-500/35';
+      'h-4 w-4 rounded-full border-2 border-white bg-[#1987BD] shadow-lg ring-4 ring-[#1987BD]/30';
 
     userMarkerRef.current = new maplibregl.Marker({ element: el })
       .setLngLat([userLocation.lng, userLocation.lat])

@@ -8,7 +8,6 @@ describe('urlState share helpers', () => {
     expect(inferLayerIdFromFeatureId('council-42')).toBe('council-car-parks');
     expect(inferLayerIdFromFeatureId('private-7')).toBe('private-car-parks');
     expect(inferLayerIdFromFeatureId('meter-105')).toBe('parking-meters');
-    expect(inferLayerIdFromFeatureId('cc-space-301')).toBe('city-centre-on-street-all');
     expect(inferLayerIdFromFeatureId('disabled-bay-way-12345')).toBe('disabled-bays');
     expect(inferLayerIdFromFeatureId('pnr-4')).toBe('park-and-ride');
     expect(inferLayerIdFromFeatureId('ev-12345')).toBe('ev-chargers');
@@ -58,6 +57,13 @@ describe('urlState share helpers', () => {
     expect(parseUrlState('?landmarks=1').landmarks).toBe(true);
     expect(parseUrlState('?landmarks=true').landmarks).toBe(true);
     expect(parseUrlState('?layers=council-car-parks').landmarks).toBeUndefined();
+  });
+
+  it('accepts zoom values within [13, 17] and ignores out-of-range zooms', () => {
+    expect(parseUrlState('?z=12.9').zoom).toBeUndefined();
+    expect(parseUrlState('?z=13').zoom).toBe(13);
+    expect(parseUrlState('?z=17').zoom).toBe(17);
+    expect(parseUrlState('?z=17.1').zoom).toBeUndefined();
   });
 });
 

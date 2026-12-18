@@ -490,7 +490,7 @@ export function extractFeatureCoordinates(geometry: Geometry | null | undefined)
 }
 
 function normalizeDisabledBay(
-  layerId: 'city-centre-on-street-all' | 'disabled-bays',
+  layerId: 'disabled-bays',
   idPrefix: string,
   raw: Record<string, unknown>,
   coordinates: [number, number] | null,
@@ -636,40 +636,6 @@ export function normalizeFeature(
         model: cleanString(raw.MODEL),
       };
       return meter;
-    }
-
-    case 'city-centre-on-street-all': {
-      if (cleanString(raw.source)?.toLowerCase() === 'osm') {
-        return normalizeDisabledBay(
-          layerId,
-          'cc-space-osm-',
-          raw,
-          coordinates,
-          false,
-          'Glasgow City Centre',
-        );
-      }
-
-      const rawType = cleanString(raw.type) ?? 'regular';
-      const isDisabled = String(raw.disabled ?? '0') === '1' || rawType.toLowerCase().includes('disabled');
-      const bayType = isDisabled
-        ? 'Blue Badge On-Street Space'
-        : rawType.charAt(0).toUpperCase() + rawType.slice(1) + ' On-Street Space';
-
-      const bay: ParkingBay = {
-        kind: 'parking_bay',
-        id: `cc-space-${raw.OBJECTID ?? raw.Id ?? 'unknown'}`,
-        layerId,
-        name: bayType,
-        coordinates,
-        street: null,
-        bayType,
-        spaces: cleanNumber(raw.total) ?? 1,
-        area: 'Glasgow City Centre',
-        isDisabled,
-        isCommunityMapped: false,
-      };
-      return bay;
     }
 
     case 'disabled-bays': {

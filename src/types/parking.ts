@@ -5,10 +5,9 @@ export type LayerId =
   | 'park-and-ride'
   | 'ev-chargers'
   | 'disabled-bays'
-  | 'lez-zone'
-  | 'city-centre-on-street-all';
+  | 'lez-zone';
 
-export type LayerCategory = 'car-parks' | 'on-street' | 'other';
+export type LayerCategory = 'car-parks' | 'other-parking' | 'misc';
 
 export type LayerGeometryType = 'point' | 'line' | 'polygon';
 

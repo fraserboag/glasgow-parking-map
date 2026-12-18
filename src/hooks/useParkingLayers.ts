@@ -3,10 +3,7 @@ import type { FeatureCollection } from 'geojson';
 import { LAYER_BY_ID, PARKING_LAYERS } from '../config/layers';
 import { clearLayerCache, fetchLayerGeoJson } from '../services/arcgisProvider';
 import type { LayerId, LayerLoadState } from '../types/parking';
-import {
-  reconcileCarParkLayers,
-  reconcileCityCentreOnStreetLayer,
-} from '../utils/spatial';
+import { reconcileCarParkLayers } from '../utils/spatial';
 
 type VisibilityMap = Record<LayerId, boolean>;
 type DataMap = Partial<Record<LayerId, FeatureCollection>>;
@@ -54,40 +51,22 @@ export function useParkingLayers(initialLayers?: LayerId[]) {
       rawLayerData['council-car-parks'],
       rawLayerData['private-car-parks'],
     );
-    const onStreetFc = reconcileCityCentreOnStreetLayer(
-      rawLayerData['city-centre-on-street-all'],
-      rawLayerData['disabled-bays'],
-    );
     return {
       ...rawLayerData,
       ...(councilFc ? { 'council-car-parks': councilFc } : {}),
       ...(privateFc ? { 'private-car-parks': privateFc } : {}),
-      ...(onStreetFc ? { 'city-centre-on-street-all': onStreetFc } : {}),
     };
   }, [rawLayerData]);
 
   const loadStates = useMemo<LoadStateMap>(() => {
     const privateFc = layerData['private-car-parks'];
-    const onStreetFc = layerData['city-centre-on-street-all'];
-    if (!privateFc && !onStreetFc) return rawLoadStates;
+    if (!privateFc) return rawLoadStates;
     return {
       ...rawLoadStates,
-      ...(privateFc
-        ? {
-            'private-car-parks': {
-              ...rawLoadStates['private-car-parks'],
-              featureCount: privateFc.features.length,
-            },
-          }
-        : {}),
-      ...(onStreetFc
-        ? {
-            'city-centre-on-street-all': {
-              ...rawLoadStates['city-centre-on-street-all'],
-              featureCount: onStreetFc.features.length,
-            },
-          }
-        : {}),
+      'private-car-parks': {
+        ...rawLoadStates['private-car-parks'],
+        featureCount: privateFc.features.length,
+      },
     };
   }, [rawLoadStates, layerData]);
 
@@ -159,7 +138,6 @@ export function useParkingLayers(initialLayers?: LayerId[]) {
       if (
         visibility[layer.id] ||
         layer.id === 'lez-zone' ||
-        (layer.id === 'disabled-bays' && visibility['city-centre-on-street-all']) ||
         ((layer.id === 'council-car-parks' || layer.id === 'private-car-parks') &&
           (visibility['ev-chargers'] || visibility['disabled-bays']))
       ) {
@@ -173,13 +151,6 @@ export function useParkingLayers(initialLayers?: LayerId[]) {
     (layerId: LayerId) => {
       if (!rawLayerData[layerId] && rawLoadStates[layerId].status !== 'loading') {
         void loadLayer(layerId);
-      }
-      if (
-        layerId === 'city-centre-on-street-all' &&
-        !rawLayerData['disabled-bays'] &&
-        rawLoadStates['disabled-bays'].status !== 'loading'
-      ) {
-        void loadLayer('disabled-bays');
       }
       if (layerId === 'ev-chargers' || layerId === 'disabled-bays') {
         for (const carParkLayerId of ['council-car-parks', 'private-car-parks'] as const) {

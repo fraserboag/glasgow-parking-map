@@ -87,7 +87,7 @@ const FAQ_ITEMS = [
   {
     question: 'Does the Glasgow Parking Map show Blue Badge parking bays?',
     answer:
-      'Yes. Toggle the Blue Badge Bays layer in the sidebar to view individual Blue Badge bays across Glasgow alongside car parks showing Blue Badge bay counts.',
+      'Yes. Toggle the Blue Badge Parking layer in the sidebar to view individual Blue Badge bays across Glasgow alongside car parks showing Blue Badge bay counts.',
   },
   {
     question: 'Are Park & Ride sites and EV charging bays included?',
@@ -97,7 +97,7 @@ const FAQ_ITEMS = [
   {
     question: 'Where does the Glasgow Parking Map data come from?',
     answer:
-      'Car parks, parking meters, Park & Ride sites, city centre on-street spaces, and the LEZ boundary are sourced from Glasgow City Council Open Data and GlasgowGIS (Open Government Licence v3.0). Public EV charging stations come from Open Charge Map (CC BY 4.0), and community-mapped Blue Badge bays across Greater Glasgow come from OpenStreetMap (ODbL).',
+      'Car parks, parking meters, Park & Ride sites, and the LEZ boundary are sourced from Glasgow City Council Open Data and GlasgowGIS (Open Government Licence v3.0). Public EV charging stations come from Open Charge Map (CC BY 4.0), and community-mapped Blue Badge bays across Greater Glasgow come from OpenStreetMap (ODbL).',
   },
 ];
 
@@ -137,7 +137,7 @@ export function ParkingGuideModal({
       >
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-blue-700">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-soft text-brand">
               <HelpCircle className="h-4.5 w-4.5" />
             </div>
             <div>
@@ -145,7 +145,7 @@ export function ParkingGuideModal({
                 Glasgow Parking Guide &amp; FAQ
               </h2>
               <p className="text-xs text-slate-500">
-                Car parks, on-street bays, LEZ boundary &amp; Park &amp; Ride
+                Car parks, parking meters, LEZ boundary &amp; Park &amp; Ride
               </p>
             </div>
           </div>
@@ -163,8 +163,8 @@ export function ParkingGuideModal({
           <section>
             <p className="leading-relaxed text-slate-600">
               Explore Glasgow City Council car parks, city centre multi-storey car parks, over 900
-              pay &amp; display meters, city centre on-street spaces, Subway &amp; rail Park &amp;
-              Ride sites, and the Glasgow Low Emission Zone (LEZ) boundary.
+              pay &amp; display meters, Subway &amp; rail Park &amp; Ride sites, and the Glasgow Low
+              Emission Zone (LEZ) boundary.
             </p>
           </section>
 
@@ -181,17 +181,17 @@ export function ParkingGuideModal({
                     onSelectPopularCarPark(dest);
                     onClose();
                   }}
-                  className="flex items-start justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-left transition hover:border-blue-300 hover:bg-blue-50/60"
+                  className="flex items-start justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-left transition hover:border-brand-border hover:bg-brand-soft/60"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
-                      <MapPin className="h-3.5 w-3.5 shrink-0 text-blue-600" />
+                      <MapPin className="h-3.5 w-3.5 shrink-0 text-brand" />
                       <span className="truncate">{dest.name}</span>
                     </div>
                     <p className="mt-0.5 pl-5 text-[11px] text-slate-500">{dest.area}</p>
                   </div>
                   {dest.outsideLez && (
-                    <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                    <span className="shrink-0 rounded-full bg-[#ECFAF4] px-2 py-0.5 text-[10px] font-semibold text-[#0D7A67] ring-1 ring-[#A7E6CE]">
                       Outside LEZ
                     </span>
                   )}

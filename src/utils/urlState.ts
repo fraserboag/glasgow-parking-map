@@ -1,4 +1,4 @@
-import { GLASGOW_MAX_BOUNDS, LAYER_BY_ID } from '../config/layers';
+import { GLASGOW_MAX_BOUNDS, GLASGOW_MAX_ZOOM, GLASGOW_MIN_ZOOM, LAYER_BY_ID } from '../config/layers';
 import type { LayerId } from '../types/parking';
 
 export interface UrlMapState {
@@ -29,7 +29,7 @@ export function parseUrlState(search: string): UrlMapState {
     state.lat = lat;
     state.lng = lng;
   }
-  if (Number.isFinite(zoom) && zoom >= 10 && zoom <= 19) {
+  if (Number.isFinite(zoom) && zoom >= GLASGOW_MIN_ZOOM && zoom <= GLASGOW_MAX_ZOOM) {
     state.zoom = zoom;
   }
 
@@ -66,7 +66,6 @@ const FEATURE_ID_PREFIX_TO_LAYER: Array<[prefix: string, layerId: LayerId]> = [
   ['council-', 'council-car-parks'],
   ['private-', 'private-car-parks'],
   ['meter-', 'parking-meters'],
-  ['cc-space-', 'city-centre-on-street-all'],
   ['disabled-bay-', 'disabled-bays'],
   ['pnr-', 'park-and-ride'],
   ['ev-', 'ev-chargers'],

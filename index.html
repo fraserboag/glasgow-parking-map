@@ -3,13 +3,13 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Glasgow Parking Map | Car Parks, On-Street Bays &amp; LEZ</title>
+    <title>Glasgow Parking Map | Car Parks, Parking Meters &amp; LEZ</title>
     <meta
       name="description"
-      content="Interactive Glasgow parking map showing council &amp; multi-storey car parks, on-street bays, parking meters, Park &amp; Ride, EV bays, and the Low Emission Zone."
+      content="Interactive Glasgow parking map showing council &amp; multi-storey car parks, parking meters, Blue Badge bays, Park &amp; Ride, EV bays, and the Low Emission Zone."
     />
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
-    <meta name="theme-color" content="#1d4ed8" />
+    <meta name="theme-color" content="#1E50B5" />
     <link rel="canonical" href="%SITE_URL%/" />
 
     <!-- Icons & Web App Manifest -->
@@ -26,10 +26,10 @@
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="en_GB" />
     <meta property="og:site_name" content="Glasgow Parking Map" />
-    <meta property="og:title" content="Glasgow Parking Map | Car Parks, On-Street Bays &amp; LEZ" />
+    <meta property="og:title" content="Glasgow Parking Map | Car Parks, Parking Meters &amp; LEZ" />
     <meta
       property="og:description"
-      content="Find Glasgow City Council &amp; multi-storey car parks, on-street bays, parking meters, Blue Badge spaces, Park &amp; Ride sites, EV bays, and parking outside the LEZ."
+      content="Find Glasgow City Council &amp; multi-storey car parks, parking meters, Blue Badge spaces, Park &amp; Ride sites, EV bays, and parking outside the LEZ."
     />
     <meta property="og:url" content="%SITE_URL%/" />
     <meta property="og:image" content="%SITE_URL%/og-image.jpg" />
@@ -38,20 +38,20 @@
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="Glasgow Parking Map showing car parks, on-street bays, Park &amp; Ride sites, and the Low Emission Zone boundary"
+      content="Glasgow Parking Map showing car parks, parking meters, Park &amp; Ride sites, and the Low Emission Zone boundary"
     />
 
     <!-- Twitter / X Card -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Glasgow Parking Map | Car Parks, On-Street Bays &amp; LEZ" />
+    <meta name="twitter:title" content="Glasgow Parking Map | Car Parks, Parking Meters &amp; LEZ" />
     <meta
       name="twitter:description"
-      content="Interactive map of Glasgow car parks, multi-storey parking, on-street bays, parking meters, Park &amp; Ride sites, EV bays, and the Low Emission Zone."
+      content="Interactive map of Glasgow car parks, multi-storey parking, parking meters, Blue Badge bays, Park &amp; Ride sites, EV bays, and the Low Emission Zone."
     />
     <meta name="twitter:image" content="%SITE_URL%/og-image.jpg" />
     <meta
       name="twitter:image:alt"
-      content="Glasgow Parking Map showing car parks, on-street bays, Park &amp; Ride sites, and the Low Emission Zone boundary"
+      content="Glasgow Parking Map showing car parks, parking meters, Park &amp; Ride sites, and the Low Emission Zone boundary"
     />
 
     <!-- Preconnect to basemap tile hosts for faster LCP -->
@@ -71,7 +71,7 @@
             "name": "Glasgow Parking Map",
             "url": "%SITE_URL%/",
             "inLanguage": "en-GB",
-            "description": "Interactive map of Glasgow City Council car parks, multi-storey car parks, on-street parking bays, parking meters, Park & Ride sites, EV bays, and the Low Emission Zone."
+            "description": "Interactive map of Glasgow City Council car parks, multi-storey car parks, parking meters, Blue Badge bays, Park & Ride sites, EV bays, and the Low Emission Zone."
           },
           {
             "@type": "WebApplication",
@@ -83,7 +83,7 @@
             "browserRequirements": "Requires JavaScript and WebGL",
             "isAccessibleForFree": true,
             "inLanguage": "en-GB",
-            "description": "Explore Glasgow council car parks, city centre multi-storey car parks, on-street parking bays, pay & display meters, Blue Badge bays, Park & Ride sites, EV charging bays, and the Glasgow Low Emission Zone boundary.",
+            "description": "Explore Glasgow council car parks, city centre multi-storey car parks, pay & display meters, Blue Badge bays, Park & Ride sites, EV charging bays, and the Glasgow Low Emission Zone boundary.",
             "areaServed": {
               "@type": "City",
               "name": "Glasgow",
@@ -93,7 +93,7 @@
               "Glasgow City Council pay & display and barrier-controlled car parks",
               "City centre multi-storey car parks with total, Blue Badge, and EV bay counts",
               "Glasgow Low Emission Zone (LEZ) boundary overlay",
-              "On-street parking bays and pay & display parking meters",
+              "Pay & display parking meters with zone names",
               "Rail and Subway Park & Ride sites across Greater Glasgow",
               "Glasgow address, landmark, and postcode search with nearest car parks"
             ],
@@ -124,7 +124,7 @@
                 "name": "Does the Glasgow Parking Map show Blue Badge parking bays?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Yes. Toggle the Blue Badge Bays layer in the sidebar to view individual Blue Badge bays across Glasgow alongside car parks showing Blue Badge bay counts."
+                  "text": "Yes. Toggle the Blue Badge Parking layer in the sidebar to view individual Blue Badge bays across Glasgow alongside car parks showing Blue Badge bay counts."
                 }
               },
               {
@@ -140,7 +140,7 @@
                 "name": "Where does the Glasgow Parking Map data come from?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Car parks, parking meters, Park & Ride sites, city centre on-street spaces, and the LEZ boundary are sourced from Glasgow City Council Open Data and GlasgowGIS (Open Government Licence v3.0). Public EV charging stations come from Open Charge Map (CC BY 4.0), and community-mapped Blue Badge bays across Greater Glasgow come from OpenStreetMap (ODbL)."
+                  "text": "Car parks, parking meters, Park & Ride sites, and the LEZ boundary are sourced from Glasgow City Council Open Data and GlasgowGIS (Open Government Licence v3.0). Public EV charging stations come from Open Charge Map (CC BY 4.0), and community-mapped Blue Badge bays across Greater Glasgow come from OpenStreetMap (ODbL)."
                 }
               }
             ]
@@ -156,7 +156,7 @@
         <h1 class="text-3xl font-bold text-slate-900">Glasgow Parking Map</h1>
         <p class="mt-3 text-base leading-relaxed text-slate-600">
           Interactive map of Glasgow City Council car parks, city centre multi-storey car parks,
-          on-street parking bays, pay &amp; display meters, Blue Badge bays, Subway &amp;
+          pay &amp; display meters, Blue Badge bays, Subway &amp;
           rail Park &amp; Ride sites, EV charging bays, and the Glasgow Low Emission Zone (LEZ).
         </p>
 
@@ -166,8 +166,8 @@
             <li><strong>Council Car Parks:</strong> Glasgow City Council surface and multi-storey car parks across the city centre and West End, with space counts and tariff links.</li>
             <li><strong>Private &amp; Other Car Parks:</strong> Private multi-storey car parks (NCP, Q-Park, Buchanan Galleries, St Enoch Shopping Centre) and NHS sites with total, Blue Badge, and EV bay counts.</li>
             <li><strong>Low Emission Zone (LEZ):</strong> Official Glasgow City Centre LEZ enforcement boundary overlay with Outside LEZ indicators on nearby car parks.</li>
-            <li><strong>Parking Meters &amp; City Centre On-Street Spaces:</strong> Over 900 pay &amp; display parking meters with zone names across Glasgow, plus a toggleable inventory of city centre on-street spaces (including Blue Badge spaces).</li>
-            <li><strong>Blue Badge Bays:</strong> Official city centre Blue Badge bays combined with community-mapped Blue Badge bays across Greater Glasgow.</li>
+            <li><strong>Parking Meters:</strong> Over 900 pay &amp; display parking meters with zone names across Glasgow.</li>
+            <li><strong>Blue Badge Parking:</strong> Official city centre Blue Badge bays combined with community-mapped Blue Badge bays across Greater Glasgow.</li>
             <li><strong>EV Charging Stations:</strong> Public EV chargers across Greater Glasgow colour-coded by charging speed, alongside car parks with EV bays.</li>
             <li><strong>Park &amp; Ride:</strong> Current Glasgow Subway &amp; rail Park &amp; Ride sites across Greater Glasgow.</li>
           </ul>
@@ -186,7 +186,7 @@
             </div>
             <div>
               <dt class="font-semibold text-slate-900">Does the map show Blue Badge parking bays?</dt>
-              <dd class="mt-1">Yes. Toggle the Blue Badge Bays layer in the sidebar to view individual Blue Badge bays across Glasgow alongside car parks showing Blue Badge bay counts.</dd>
+              <dd class="mt-1">Yes. Toggle the Blue Badge Parking layer in the sidebar to view individual Blue Badge bays across Glasgow alongside car parks showing Blue Badge bay counts.</dd>
             </div>
           </dl>
         </section>

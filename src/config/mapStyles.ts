@@ -1,20 +1,128 @@
 import type maplibregl from 'maplibre-gl';
 import type { FeatureCollection } from 'geojson';
 import { GLASGOW_LANDMARKS_GEOJSON } from './landmarks';
+import { GLASGOW_MAX_ZOOM, GLASGOW_MIN_ZOOM } from './layers';
+import { PALETTE } from './palette';
 import type { LayerId } from '../types/parking';
 
 export const CARTO_VOYAGER_STYLE = 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json';
 
 export const EMPTY_FC: FeatureCollection = { type: 'FeatureCollection', features: [] };
 
-export const CLICK_PRIORITY_MAP_LAYERS: Array<{ mapLayerId: string; layerId: LayerId }> = [
-  { mapLayerId: 'layer-council-car-parks-circle', layerId: 'council-car-parks' },
-  { mapLayerId: 'layer-private-car-parks-circle', layerId: 'private-car-parks' },
+const OTHER_PARKING_LAYER_IDS = [
+  'parking-meters',
+  'disabled-bays',
+  'ev-chargers',
+];
+
+const OTHER_PARKING_DOT_RADIUS: maplibregl.ExpressionSpecification = [
+  'interpolate',
+  ['linear'],
+  ['zoom'],
+  10,
+  1.5,
+  12,
+  2,
+  13.5,
+  3.25,
+  15,
+  6,
+  17,
+  8,
+];
+
+const OTHER_PARKING_DOT_STROKE_WIDTH: maplibregl.ExpressionSpecification = [
+  'interpolate',
+  ['linear'],
+  ['zoom'],
+  12,
+  0,
+  14,
+  1,
+  16,
+  1.5,
+];
+
+const OTHER_PARKING_DOT_OPACITY = 0.94;
+const OTHER_PARKING_DOT_STROKE_COLOR = '#ffffff';
+const OTHER_PARKING_DOT_STROKE_OPACITY = 0.96;
+const OTHER_PARKING_ICON_MINZOOM = 15;
+
+// Shared z15+ composite badge scale for EV Chargers & Blue Badge Bays (~6px→8px inner, ~7px→9.4px outer radius)
+const OTHER_PARKING_PIN_SIZE: maplibregl.ExpressionSpecification = [
+  'interpolate',
+  ['linear'],
+  ['zoom'],
+  15,
+  0.54,
+  17,
+  0.72,
+];
+
+// Low-ceiling clustering for dense Other Parking layers: tidy at z13–14.9, fully unclustered at z15+
+const OTHER_PARKING_CLUSTER_MAX_ZOOM = 14;
+const OTHER_PARKING_CLUSTER_RADIUS = 32;
+const OTHER_PARKING_CLUSTER_MIN_POINTS = 2;
+
+const OTHER_PARKING_CLUSTER_OPTIONS = {
+  cluster: true,
+  clusterMaxZoom: OTHER_PARKING_CLUSTER_MAX_ZOOM,
+  clusterRadius: OTHER_PARKING_CLUSTER_RADIUS,
+  clusterMinPoints: OTHER_PARKING_CLUSTER_MIN_POINTS,
+} as const;
+
+const UNCLUSTERED_POINT_FILTER: maplibregl.ExpressionSpecification = ['!', ['has', 'point_count']];
+const CLUSTER_POINT_FILTER: maplibregl.ExpressionSpecification = ['has', 'point_count'];
+
+// Cap cluster bubbles at the "P" car park pin size (~10.6–11.5px outer radius at z13–14)
+const OTHER_PARKING_CLUSTER_CIRCLE_RADIUS: maplibregl.ExpressionSpecification = [
+  'step',
+  ['get', 'point_count'],
+  7.5,
+  10,
+  8.5,
+  50,
+  9.5,
+];
+
+const CAR_PARK_ICON_SIZE: maplibregl.ExpressionSpecification = [
+  'interpolate',
+  ['linear'],
+  ['zoom'],
+  GLASGOW_MIN_ZOOM,
+  0.72,
+  GLASGOW_MAX_ZOOM,
+  1.12,
+];
+
+export const CLICK_PRIORITY_MAP_LAYERS: Array<{
+  mapLayerId: string;
+  layerId: LayerId;
+  clusterSourceId?: string;
+}> = [
+  { mapLayerId: 'layer-council-car-parks-pin', layerId: 'council-car-parks' },
+  { mapLayerId: 'layer-private-car-parks-pin', layerId: 'private-car-parks' },
+  { mapLayerId: 'layer-ev-chargers-label', layerId: 'ev-chargers' },
   { mapLayerId: 'layer-ev-chargers-circle', layerId: 'ev-chargers' },
+  {
+    mapLayerId: 'layer-ev-chargers-cluster',
+    layerId: 'ev-chargers',
+    clusterSourceId: 'src-ev-chargers',
+  },
+  { mapLayerId: 'layer-disabled-bays-label', layerId: 'disabled-bays' },
   { mapLayerId: 'layer-disabled-bays-circle', layerId: 'disabled-bays' },
-  { mapLayerId: 'layer-park-and-ride-circle', layerId: 'park-and-ride' },
+  {
+    mapLayerId: 'layer-disabled-bays-cluster',
+    layerId: 'disabled-bays',
+    clusterSourceId: 'src-disabled-bays',
+  },
+  { mapLayerId: 'layer-park-and-ride-pin', layerId: 'park-and-ride' },
   { mapLayerId: 'layer-parking-meters-circle', layerId: 'parking-meters' },
-  { mapLayerId: 'layer-city-centre-on-street-all-circle', layerId: 'city-centre-on-street-all' },
+  {
+    mapLayerId: 'layer-parking-meters-cluster',
+    layerId: 'parking-meters',
+    clusterSourceId: 'src-parking-meters',
+  },
   { mapLayerId: 'layer-lez-zone-fill', layerId: 'lez-zone' },
 ];
 
@@ -37,41 +145,17 @@ export const EV_OR_DISABLED_CAR_PARK_FILTER: maplibregl.FilterSpecification = [
 ];
 
 /**
- * Draws a crisp white lightning bolt (matching the Lucide Zap icon in the sidebar legend)
- * onto an offscreen canvas so MapLibre renders it reliably without depending on basemap font glyphs.
+ * Draws a composite circular map pin (soft drop shadow + crisp white ring with hairline
+ * edge + colored disc + centered white symbol) onto a 96x96 offscreen canvas (pixelRatio 3).
+ * Rendering the badge as a single atomic image keeps pins crisp over white roads and lets
+ * overlapping markers stack cleanly like coins.
  */
-function createZapIconImageData(): ImageData | null {
-  const size = 32;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
-
-  // Scale Lucide's 24x24 viewBox to 32x32
-  const scale = size / 24;
-  ctx.scale(scale, scale);
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.moveTo(13, 2);
-  ctx.lineTo(3, 14);
-  ctx.lineTo(12, 14);
-  ctx.lineTo(11, 22);
-  ctx.lineTo(21, 10);
-  ctx.lineTo(12, 10);
-  ctx.closePath();
-  ctx.fill();
-
-  return ctx.getImageData(0, 0, size, size);
-}
-
-/**
- * Draws a composite sky-blue circle + white border + white wheelchair symbol onto an offscreen canvas.
- * Rendering the circle and icon as one atomic image lets adjacent bays stack cleanly like coins
- * without wheelchair strokes tangling across neighbouring dots or disappearing under collision checks.
- */
-function createBlueBadgePinImageData(): ImageData | null {
-  const size = 64;
+function createBadgePinImageData(
+  fillColor: string,
+  iconBox: number,
+  drawGlyph: (ctx: CanvasRenderingContext2D) => void,
+): ImageData | null {
+  const size = 96;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -79,55 +163,218 @@ function createBlueBadgePinImageData(): ImageData | null {
   if (!ctx) return null;
 
   const center = size / 2;
-  const radius = 25;
+  const outerRadius = 39;
+  const innerRadius = 33.5;
 
-  // Sky-blue disc + crisp white border
+  // Grounded white outer disc with soft shadow
+  ctx.save();
+  ctx.shadowColor = 'rgba(15, 23, 42, 0.28)';
+  ctx.shadowBlur = 6;
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = 2.5;
   ctx.beginPath();
-  ctx.arc(center, center, radius, 0, Math.PI * 2);
-  ctx.fillStyle = '#0284c7';
+  ctx.arc(center, center, outerRadius, 0, Math.PI * 2);
+  ctx.fillStyle = '#ffffff';
   ctx.fill();
-  ctx.lineWidth = 4.5;
-  ctx.strokeStyle = '#ffffff';
+  ctx.restore();
+
+  // Subtle hairline outer stroke so pins remain distinct on white roads and when stacked
+  ctx.beginPath();
+  ctx.arc(center, center, outerRadius, 0, Math.PI * 2);
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.14)';
   ctx.stroke();
 
-  // White wheelchair symbol centered inside the disc (24x24 viewBox mapped to 34x34 inner area)
-  const iconBox = 34;
+  // Colored inner disc
+  ctx.beginPath();
+  ctx.arc(center, center, innerRadius, 0, Math.PI * 2);
+  ctx.fillStyle = fillColor;
+  ctx.fill();
+
+  // Centered white glyph (drawn in a 24x24 viewBox)
   const offset = (size - iconBox) / 2;
   ctx.save();
   ctx.translate(offset, offset);
   ctx.scale(iconBox / 24, iconBox / 24);
-  ctx.fillStyle = '#ffffff';
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 2.4;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-
-  // Head
-  ctx.beginPath();
-  ctx.arc(11.5, 4.8, 1.8, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Torso, seat, and leg
-  ctx.beginPath();
-  ctx.moveTo(11.5, 8.2);
-  ctx.lineTo(11.5, 13.5);
-  ctx.lineTo(16.2, 13.5);
-  ctx.lineTo(18.2, 18.4);
-  ctx.stroke();
-
-  // Arm
-  ctx.beginPath();
-  ctx.moveTo(11.5, 10.6);
-  ctx.lineTo(15.2, 10.6);
-  ctx.stroke();
-
-  // Wheel
-  ctx.beginPath();
-  ctx.arc(10.4, 16.4, 4.1, 0.12 * Math.PI, 1.38 * Math.PI);
-  ctx.stroke();
+  drawGlyph(ctx);
   ctx.restore();
 
   return ctx.getImageData(0, 0, size, size);
+}
+
+/**
+ * Draws a composite Park & Ride pin (deep plum disc + white border + Lucide TrainFront icon).
+ */
+function createParkAndRidePinImageData(): ImageData | null {
+  return createBadgePinImageData(PALETTE.parkAndRide, 42, (ctx) => {
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // Train body outline
+    ctx.beginPath();
+    ctx.moveTo(9, 19);
+    ctx.arc(9, 14, 5, Math.PI / 2, Math.PI, false);
+    ctx.lineTo(4, 10);
+    ctx.arc(12, 10, 8, Math.PI, 0, false);
+    ctx.lineTo(20, 14);
+    ctx.arc(15, 14, 5, 0, Math.PI / 2, false);
+    ctx.closePath();
+    ctx.stroke();
+
+    // Windshield arch
+    ctx.beginPath();
+    ctx.moveTo(8, 3.1);
+    ctx.lineTo(8, 7);
+    ctx.arc(12, 7, 4, Math.PI, 0, true);
+    ctx.lineTo(16, 3.1);
+    ctx.stroke();
+
+    // Headlights
+    ctx.beginPath();
+    ctx.moveTo(9, 15);
+    ctx.lineTo(8, 14);
+    ctx.moveTo(15, 15);
+    ctx.lineTo(16, 14);
+    ctx.stroke();
+
+    // Rails
+    ctx.beginPath();
+    ctx.moveTo(8, 19);
+    ctx.lineTo(6, 22);
+    ctx.moveTo(16, 19);
+    ctx.lineTo(18, 22);
+    ctx.stroke();
+  });
+}
+
+/**
+ * Draws a composite EV charger pin (shadowed white ring + power-tier disc + lightning bolt)
+ * using the shared high-DPI badge renderer so EV pins match Blue Badge bays at z15+.
+ */
+function createEvPinImageData(fillColor: string, boltColor: string): ImageData | null {
+  return createBadgePinImageData(fillColor, 44, (ctx) => {
+    ctx.fillStyle = boltColor;
+    ctx.beginPath();
+    ctx.moveTo(13, 2);
+    ctx.lineTo(3, 14);
+    ctx.lineTo(12, 14);
+    ctx.lineTo(11, 22);
+    ctx.lineTo(21, 10);
+    ctx.lineTo(12, 10);
+    ctx.closePath();
+    ctx.fill();
+  });
+}
+
+/**
+ * Draws a composite cerulean Blue Badge pin (shadowed white ring + wheelchair symbol)
+ * using the shared high-DPI badge renderer so adjacent bays stack cleanly at z15+.
+ */
+function createBlueBadgePinImageData(): ImageData | null {
+  return createBadgePinImageData(PALETTE.disabledBay, 46, (ctx) => {
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // Head
+    ctx.beginPath();
+    ctx.arc(11.5, 4.8, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Torso, seat, and leg
+    ctx.beginPath();
+    ctx.moveTo(11.5, 8.2);
+    ctx.lineTo(11.5, 13.5);
+    ctx.lineTo(16.2, 13.5);
+    ctx.lineTo(18.2, 18.4);
+    ctx.stroke();
+
+    // Arm
+    ctx.beginPath();
+    ctx.moveTo(11.5, 10.6);
+    ctx.lineTo(15.2, 10.6);
+    ctx.stroke();
+
+    // Wheel
+    ctx.beginPath();
+    ctx.arc(10.4, 16.4, 4.1, 0.12 * Math.PI, 1.38 * Math.PI);
+    ctx.stroke();
+  });
+}
+
+/**
+ * Draws a composite car park pin (deep heritage blue disc + white border + bold geometric white "P")
+ * matching standard UK/EU road-sign parking symbols.
+ */
+function createParkingPinImageData(fillColor: string): ImageData | null {
+  return createBadgePinImageData(fillColor, 40, (ctx) => {
+    ctx.fillStyle = '#ffffff';
+
+    ctx.beginPath();
+    // Outer P silhouette (optically centered in 24x24)
+    ctx.moveTo(5.2, 2.5);
+    ctx.lineTo(13.4, 2.5);
+    ctx.arc(13.4, 8.7, 6.2, -Math.PI / 2, Math.PI / 2, false);
+    ctx.lineTo(9.6, 14.9);
+    ctx.lineTo(9.6, 21.5);
+    ctx.lineTo(5.2, 21.5);
+    ctx.closePath();
+
+    // Inner counter cutout
+    ctx.moveTo(9.6, 6.0);
+    ctx.lineTo(13.2, 6.0);
+    ctx.arc(13.2, 8.7, 2.7, -Math.PI / 2, Math.PI / 2, false);
+    ctx.lineTo(9.6, 11.4);
+    ctx.closePath();
+
+    ctx.fill('evenodd');
+  });
+}
+
+/**
+ * Adds the shared cluster bubble + count label layers for an Other Parking source.
+ */
+function addOtherParkingClusterLayers(
+  map: maplibregl.Map,
+  layerId: LayerId,
+  sourceId: string,
+  circleColor: string | maplibregl.ExpressionSpecification,
+  textColor: string | maplibregl.ExpressionSpecification = '#ffffff',
+): void {
+  map.addLayer({
+    id: `layer-${layerId}-cluster`,
+    type: 'circle',
+    source: sourceId,
+    filter: CLUSTER_POINT_FILTER,
+    paint: {
+      'circle-radius': OTHER_PARKING_CLUSTER_CIRCLE_RADIUS,
+      'circle-color': circleColor,
+      'circle-opacity': 0.94,
+      'circle-stroke-color': '#ffffff',
+      'circle-stroke-width': 1.5,
+      'circle-stroke-opacity': 0.96,
+    },
+  });
+  map.addLayer({
+    id: `layer-${layerId}-cluster-count`,
+    type: 'symbol',
+    source: sourceId,
+    filter: CLUSTER_POINT_FILTER,
+    layout: {
+      'text-field': ['get', 'point_count_abbreviated'],
+      'text-font': ['Open Sans Bold', 'Arial Unicode MS Bold'],
+      'text-size': ['step', ['get', 'point_count'], 9.5, 100, 9],
+      'text-allow-overlap': true,
+      'text-ignore-placement': true,
+    },
+    paint: {
+      'text-color': textColor,
+    },
+  });
 }
 
 /**
@@ -141,8 +388,8 @@ export function addParkingMapLayers(map: maplibregl.Map, showLandmarks: boolean)
     type: 'fill',
     source: 'src-lez-zone',
     paint: {
-      'fill-color': '#dc2626',
-      'fill-opacity': 0.08,
+      'fill-color': PALETTE.lezFill,
+      'fill-opacity': 0.07,
     },
   });
   map.addLayer({
@@ -150,58 +397,13 @@ export function addParkingMapLayers(map: maplibregl.Map, showLandmarks: boolean)
     type: 'line',
     source: 'src-lez-zone',
     paint: {
-      'line-color': '#b91c1c',
-      'line-width': 2.5,
-      'line-dasharray': [4, 2],
+      'line-color': PALETTE.lezStroke,
+      'line-width': 2.25,
+      'line-dasharray': [4, 2.5],
     },
   });
 
-  // 2. City Centre On-Street Spaces (zoom-scaled; Blue Badge spaces use composite badge at z16+)
-  const disabledBayPin = createBlueBadgePinImageData();
-  if (disabledBayPin && !map.hasImage('disabled-bay-icon')) {
-    map.addImage('disabled-bay-icon', disabledBayPin, { pixelRatio: 2 });
-  }
-
-  const isCityCentreDisabled: maplibregl.ExpressionSpecification = [
-    'any',
-    ['==', ['to-string', ['get', 'disabled']], '1'],
-    ['==', ['downcase', ['coalesce', ['get', 'type'], '']], 'disabled'],
-  ];
-
-  map.addSource('src-city-centre-on-street-all', {
-    type: 'geojson',
-    data: EMPTY_FC,
-  });
-  map.addLayer({
-    id: 'layer-city-centre-on-street-all-circle',
-    type: 'circle',
-    source: 'src-city-centre-on-street-all',
-    paint: {
-      'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 1.5, 13.5, 2, 15, 3.5, 17, 7.5, 18, 9.5, 19, 11],
-      'circle-color': ['case', isCityCentreDisabled, '#0284c7', '#7c3aed'],
-      'circle-opacity': 0.85,
-      'circle-stroke-color': '#ffffff',
-      'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 13.5, 0, 15, 0.75, 17, 1.5, 19, 2],
-      'circle-stroke-opacity': 0.9,
-    },
-  });
-  if (map.hasImage('disabled-bay-icon')) {
-    map.addLayer({
-      id: 'layer-city-centre-on-street-all-label',
-      type: 'symbol',
-      source: 'src-city-centre-on-street-all',
-      minzoom: 16,
-      filter: isCityCentreDisabled,
-      layout: {
-        'icon-image': 'disabled-bay-icon',
-        'icon-size': ['interpolate', ['linear'], ['zoom'], 16, 0.44, 17, 0.6, 18, 0.76, 19, 0.88],
-        'icon-allow-overlap': true,
-        'icon-ignore-placement': true,
-      },
-    });
-  }
-
-  // 3. Major City Landmarks (reference orientation layer, rendered below parking pins)
+  // 2. Major City Landmarks (reference orientation layer, rendered below parking pins)
   const initialLandmarkVisibility = showLandmarks ? 'visible' : 'none';
   map.addSource('src-city-landmarks', {
     type: 'geojson',
@@ -244,144 +446,191 @@ export function addParkingMapLayers(map: maplibregl.Map, showLandmarks: boolean)
     },
   });
 
-  // 4. Parking Meters (921 individual points, zoom-scaled)
+  // 4. Parking Meters (921 individual points, shared Other Parking dot style)
   map.addSource('src-parking-meters', {
     type: 'geojson',
     data: EMPTY_FC,
+    ...OTHER_PARKING_CLUSTER_OPTIONS,
   });
   map.addLayer({
     id: 'layer-parking-meters-circle',
     type: 'circle',
     source: 'src-parking-meters',
+    filter: UNCLUSTERED_POINT_FILTER,
     paint: {
-      'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 1.5, 12, 2, 13.5, 3.25, 15, 5, 17, 7],
-      'circle-color': '#d97706',
-      'circle-opacity': 0.88,
-      'circle-stroke-color': '#ffffff',
-      'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 12, 0, 14, 1, 16, 1.5],
-      'circle-stroke-opacity': 0.9,
+      'circle-radius': OTHER_PARKING_DOT_RADIUS,
+      'circle-color': PALETTE.parkingMeter,
+      'circle-opacity': OTHER_PARKING_DOT_OPACITY,
+      'circle-stroke-color': OTHER_PARKING_DOT_STROKE_COLOR,
+      'circle-stroke-width': OTHER_PARKING_DOT_STROKE_WIDTH,
+      'circle-stroke-opacity': OTHER_PARKING_DOT_STROKE_OPACITY,
     },
   });
+  addOtherParkingClusterLayers(
+    map,
+    'parking-meters',
+    'src-parking-meters',
+    PALETTE.parkingMeter,
+    PALETTE.parkingMeterInk,
+  );
 
-  // 5. Park & Ride Sites
-  map.addSource('src-park-and-ride', { type: 'geojson', data: EMPTY_FC });
-  map.addLayer({
-    id: 'layer-park-and-ride-circle',
-    type: 'circle',
-    source: 'src-park-and-ride',
-    paint: {
-      'circle-radius': 10,
-      'circle-color': '#be185d',
-      'circle-stroke-color': '#ffffff',
-      'circle-stroke-width': 2.5,
-    },
-  });
-  map.addLayer({
-    id: 'layer-park-and-ride-label',
-    type: 'symbol',
-    source: 'src-park-and-ride',
-    layout: {
-      'text-field': 'P+R',
-      'text-size': 8.5,
-      'text-font': ['Open Sans Bold', 'Arial Unicode MS Bold'],
-      'text-allow-overlap': true,
-    },
-    paint: { 'text-color': '#ffffff' },
-  });
-
-  // 6. Public EV Charging Stations (Open Charge Map: forecourts, supermarkets, car parks & on-street)
-  const zapIcon = createZapIconImageData();
-  if (zapIcon && !map.hasImage('ev-zap-icon')) {
-    map.addImage('ev-zap-icon', zapIcon, { pixelRatio: 2 });
+  // 5. Park & Ride Sites (composite pin so overlapping sites stack cleanly)
+  const parkAndRidePin = createParkAndRidePinImageData();
+  if (parkAndRidePin && !map.hasImage('park-and-ride-pin-icon')) {
+    map.addImage('park-and-ride-pin-icon', parkAndRidePin, { pixelRatio: 3 });
   }
 
-  map.addSource('src-ev-chargers', { type: 'geojson', data: EMPTY_FC });
-  map.addLayer({
-    id: 'layer-ev-chargers-circle',
-    type: 'circle',
-    source: 'src-ev-chargers',
-    paint: {
-      'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 4.5, 13, 7.5, 16, 10],
-      'circle-color': [
-        'case',
-        ['==', ['get', 'isOperational'], false],
-        '#94a3b8',
-        [
-          'match',
-          ['get', 'powerTier'],
-          'ultra-rapid',
-          '#064e3b', // Deep forest green (100kW+)
-          'rapid',
-          '#16a34a', // Vivid mid green (43-99kW)
-          '#4ade80', // Bright light green (Fast/Slow/Unknown)
-        ],
-      ],
-      'circle-stroke-color': '#ffffff',
-      'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 10, 1, 13, 2, 16, 2.5],
-    },
-  });
-  if (map.hasImage('ev-zap-icon')) {
+  map.addSource('src-park-and-ride', { type: 'geojson', data: EMPTY_FC });
+  if (map.hasImage('park-and-ride-pin-icon')) {
     map.addLayer({
-      id: 'layer-ev-chargers-label',
+      id: 'layer-park-and-ride-pin',
       type: 'symbol',
-      source: 'src-ev-chargers',
-      minzoom: 12,
+      source: 'src-park-and-ride',
       layout: {
-        'icon-image': 'ev-zap-icon',
-        'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.5, 13.5, 0.65, 16, 0.82],
+        'icon-image': 'park-and-ride-pin-icon',
+        'icon-size': CAR_PARK_ICON_SIZE,
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
       },
     });
   }
 
-  // 7. Blue Badge Bays (Official Council City Centre + Community OpenStreetMap)
-  const isMultiBlueBadgeBay: maplibregl.ExpressionSpecification = [
-    '>',
-    ['coalesce', ['to-number', ['get', 'capacity']], 0],
-    1,
+  // 6. Public EV Charging Stations (Open Charge Map: dots below z15, crisp composite lightning pin at z15+)
+  const evPinVariants: Array<{ id: string; fill: string; bolt: string }> = [
+    { id: 'ev-pin-ultra-rapid', fill: PALETTE.evUltraRapid, bolt: '#ffffff' },
+    { id: 'ev-pin-rapid', fill: PALETTE.evRapid, bolt: '#ffffff' },
+    { id: 'ev-pin-fast-slow', fill: PALETTE.evFastSlow, bolt: PALETTE.evLightInk },
+    { id: 'ev-pin-offline', fill: PALETTE.evOffline, bolt: '#ffffff' },
   ];
+  for (const variant of evPinVariants) {
+    const pin = createEvPinImageData(variant.fill, variant.bolt);
+    if (pin && !map.hasImage(variant.id)) {
+      map.addImage(variant.id, pin, { pixelRatio: 3 });
+    }
+  }
 
-  map.addSource('src-disabled-bays', { type: 'geojson', data: EMPTY_FC });
+  map.addSource('src-ev-chargers', {
+    type: 'geojson',
+    data: EMPTY_FC,
+    ...OTHER_PARKING_CLUSTER_OPTIONS,
+    clusterProperties: {
+      maxTier: [
+        'max',
+        [
+          'case',
+          ['==', ['get', 'isOperational'], false],
+          0,
+          ['match', ['get', 'powerTier'], 'ultra-rapid', 3, 'rapid', 2, 1],
+        ],
+      ],
+    },
+  });
+  map.addLayer({
+    id: 'layer-ev-chargers-circle',
+    type: 'circle',
+    source: 'src-ev-chargers',
+    maxzoom: OTHER_PARKING_ICON_MINZOOM,
+    filter: UNCLUSTERED_POINT_FILTER,
+    paint: {
+      'circle-radius': OTHER_PARKING_DOT_RADIUS,
+      'circle-color': [
+        'case',
+        ['==', ['get', 'isOperational'], false],
+        PALETTE.evOffline,
+        [
+          'match',
+          ['get', 'powerTier'],
+          'ultra-rapid',
+          PALETTE.evUltraRapid, // Deep spruce (100kW+)
+          'rapid',
+          PALETTE.evRapid, // Botanical forest (43-99kW)
+          PALETTE.evFastSlow, // Muted emerald (Fast/Slow/Unknown)
+        ],
+      ],
+      'circle-opacity': OTHER_PARKING_DOT_OPACITY,
+      'circle-stroke-color': OTHER_PARKING_DOT_STROKE_COLOR,
+      'circle-stroke-width': OTHER_PARKING_DOT_STROKE_WIDTH,
+      'circle-stroke-opacity': OTHER_PARKING_DOT_STROKE_OPACITY,
+    },
+  });
+  if (evPinVariants.every((v) => map.hasImage(v.id))) {
+    map.addLayer({
+      id: 'layer-ev-chargers-label',
+      type: 'symbol',
+      source: 'src-ev-chargers',
+      minzoom: OTHER_PARKING_ICON_MINZOOM,
+      filter: UNCLUSTERED_POINT_FILTER,
+      layout: {
+        'icon-image': [
+          'case',
+          ['==', ['get', 'isOperational'], false],
+          'ev-pin-offline',
+          [
+            'match',
+            ['get', 'powerTier'],
+            'ultra-rapid',
+            'ev-pin-ultra-rapid',
+            'rapid',
+            'ev-pin-rapid',
+            'ev-pin-fast-slow',
+          ],
+        ],
+        'icon-size': OTHER_PARKING_PIN_SIZE,
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
+      },
+    });
+  }
+  addOtherParkingClusterLayers(
+    map,
+    'ev-chargers',
+    'src-ev-chargers',
+    [
+      'match',
+      ['get', 'maxTier'],
+      3,
+      PALETTE.evUltraRapid,
+      2,
+      PALETTE.evRapid,
+      1,
+      PALETTE.evFastSlow,
+      PALETTE.evOffline,
+    ],
+    [
+      'match',
+      ['get', 'maxTier'],
+      1,
+      PALETTE.evLightInk,
+      0,
+      PALETTE.evOfflineInk,
+      '#ffffff',
+    ],
+  );
+
+  // 7. Blue Badge Bays (Official Council City Centre + Community OpenStreetMap: dots below z15, crisp composite wheelchair pin at z15+)
+  const disabledBayPin = createBlueBadgePinImageData();
+  if (disabledBayPin && !map.hasImage('disabled-bay-icon')) {
+    map.addImage('disabled-bay-icon', disabledBayPin, { pixelRatio: 3 });
+  }
+
+  map.addSource('src-disabled-bays', {
+    type: 'geojson',
+    data: EMPTY_FC,
+    ...OTHER_PARKING_CLUSTER_OPTIONS,
+  });
   map.addLayer({
     id: 'layer-disabled-bays-circle',
     type: 'circle',
     source: 'src-disabled-bays',
+    maxzoom: OTHER_PARKING_ICON_MINZOOM,
+    filter: UNCLUSTERED_POINT_FILTER,
     paint: {
-      'circle-radius': [
-        'interpolate',
-        ['linear'],
-        ['zoom'],
-        10,
-        ['case', isMultiBlueBadgeBay, 2.5, 1.5],
-        13.5,
-        ['case', isMultiBlueBadgeBay, 4, 2],
-        15,
-        ['case', isMultiBlueBadgeBay, 6.5, 3.5],
-        17,
-        ['case', isMultiBlueBadgeBay, 9.5, 7.5],
-        18,
-        ['case', isMultiBlueBadgeBay, 11, 9.5],
-        19,
-        ['case', isMultiBlueBadgeBay, 12.5, 11],
-      ],
-      'circle-color': '#0284c7', // Sky 600 (distinct from deep blue/indigo P car parks)
-      'circle-opacity': 0.88,
-      'circle-stroke-color': '#ffffff',
-      'circle-stroke-width': [
-        'interpolate',
-        ['linear'],
-        ['zoom'],
-        13.5,
-        0,
-        15,
-        ['case', isMultiBlueBadgeBay, 1.5, 0.75],
-        17,
-        ['case', isMultiBlueBadgeBay, 2, 1.5],
-        19,
-        ['case', isMultiBlueBadgeBay, 2.2, 2],
-      ],
-      'circle-stroke-opacity': 0.9,
+      'circle-radius': OTHER_PARKING_DOT_RADIUS,
+      'circle-color': PALETTE.disabledBay,
+      'circle-opacity': OTHER_PARKING_DOT_OPACITY,
+      'circle-stroke-color': OTHER_PARKING_DOT_STROKE_COLOR,
+      'circle-stroke-width': OTHER_PARKING_DOT_STROKE_WIDTH,
+      'circle-stroke-opacity': OTHER_PARKING_DOT_STROKE_OPACITY,
     },
   });
   if (map.hasImage('disabled-bay-icon')) {
@@ -389,88 +638,61 @@ export function addParkingMapLayers(map: maplibregl.Map, showLandmarks: boolean)
       id: 'layer-disabled-bays-label',
       type: 'symbol',
       source: 'src-disabled-bays',
-      minzoom: 16,
-      filter: ['!', isMultiBlueBadgeBay],
+      minzoom: OTHER_PARKING_ICON_MINZOOM,
+      filter: UNCLUSTERED_POINT_FILTER,
       layout: {
         'icon-image': 'disabled-bay-icon',
-        'icon-size': ['interpolate', ['linear'], ['zoom'], 16, 0.44, 17, 0.6, 18, 0.76, 19, 0.88],
+        'icon-size': OTHER_PARKING_PIN_SIZE,
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
       },
     });
   }
-  map.addLayer({
-    id: 'layer-disabled-bays-count',
-    type: 'symbol',
-    source: 'src-disabled-bays',
-    minzoom: 14.5,
-    filter: isMultiBlueBadgeBay,
-    layout: {
-      'text-field': ['to-string', ['get', 'capacity']],
-      'text-font': ['Open Sans Bold', 'Arial Unicode MS Bold'],
-      'text-size': ['interpolate', ['linear'], ['zoom'], 14.5, 8.5, 17, 10.5, 19, 12],
-      'text-allow-overlap': false,
-      'text-ignore-placement': false,
-      'text-padding': 2,
-    },
-    paint: {
-      'text-color': '#ffffff',
-    },
-  });
+  addOtherParkingClusterLayers(map, 'disabled-bays', 'src-disabled-bays', PALETTE.disabledBay);
 
-  // 8. Private & Other Car Parks
+  // 8. Private & Other Car Parks (composite pin sharing traditional deep heritage blue)
+  const privateCarParkPin = createParkingPinImageData(PALETTE.carPark);
+  if (privateCarParkPin && !map.hasImage('private-car-park-pin-icon')) {
+    map.addImage('private-car-park-pin-icon', privateCarParkPin, { pixelRatio: 3 });
+  }
+
   map.addSource('src-private-car-parks', { type: 'geojson', data: EMPTY_FC });
-  map.addLayer({
-    id: 'layer-private-car-parks-circle',
-    type: 'circle',
-    source: 'src-private-car-parks',
-    paint: {
-      'circle-radius': 11,
-      'circle-color': '#4338ca',
-      'circle-stroke-color': '#ffffff',
-      'circle-stroke-width': 2.5,
-    },
-  });
-  map.addLayer({
-    id: 'layer-private-car-parks-label',
-    type: 'symbol',
-    source: 'src-private-car-parks',
-    layout: {
-      'text-field': 'P',
-      'text-size': 11,
-      'text-font': ['Open Sans Bold', 'Arial Unicode MS Bold'],
-      'text-allow-overlap': true,
-    },
-    paint: { 'text-color': '#ffffff' },
-  });
+  if (map.hasImage('private-car-park-pin-icon')) {
+    map.addLayer({
+      id: 'layer-private-car-parks-pin',
+      type: 'symbol',
+      source: 'src-private-car-parks',
+      layout: {
+        'icon-image': 'private-car-park-pin-icon',
+        'icon-size': CAR_PARK_ICON_SIZE,
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
+      },
+    });
+  }
 
-  // 9. Council Car Parks (topmost)
+  // 9. Council Car Parks (topmost; composite pin in traditional deep heritage blue)
+  const councilCarParkPin = createParkingPinImageData(PALETTE.carPark);
+  if (councilCarParkPin && !map.hasImage('council-car-park-pin-icon')) {
+    map.addImage('council-car-park-pin-icon', councilCarParkPin, { pixelRatio: 3 });
+  }
+
   map.addSource('src-council-car-parks', { type: 'geojson', data: EMPTY_FC });
-  map.addLayer({
-    id: 'layer-council-car-parks-circle',
-    type: 'circle',
-    source: 'src-council-car-parks',
-    paint: {
-      'circle-radius': 11,
-      'circle-color': '#1d4ed8',
-      'circle-stroke-color': '#ffffff',
-      'circle-stroke-width': 2.5,
-    },
-  });
-  map.addLayer({
-    id: 'layer-council-car-parks-label',
-    type: 'symbol',
-    source: 'src-council-car-parks',
-    layout: {
-      'text-field': 'P',
-      'text-size': 11,
-      'text-font': ['Open Sans Bold', 'Arial Unicode MS Bold'],
-      'text-allow-overlap': true,
-    },
-    paint: { 'text-color': '#ffffff' },
-  });
+  if (map.hasImage('council-car-park-pin-icon')) {
+    map.addLayer({
+      id: 'layer-council-car-parks-pin',
+      type: 'symbol',
+      source: 'src-council-car-parks',
+      layout: {
+        'icon-image': 'council-car-park-pin-icon',
+        'icon-size': CAR_PARK_ICON_SIZE,
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
+      },
+    });
+  }
 
-  // Selected feature highlight ring (scaled per layer & zoom to match each icon's size)
+  // Selected feature highlight ring (scaled per layer & zoom, tinted to match the selected category)
   map.addSource('src-selected-highlight', { type: 'geojson', data: EMPTY_FC });
   map.addLayer({
     id: 'layer-selected-highlight',
@@ -481,100 +703,42 @@ export function addParkingMapLayers(map: maplibregl.Map, showLandmarks: boolean)
         'interpolate',
         ['linear'],
         ['zoom'],
-        12,
-        [
-          'match',
-          ['get', 'layerId'],
-          'parking-meters',
-          5,
-          'city-centre-on-street-all',
-          5,
-          'disabled-bays',
-          5,
-          'ev-chargers',
-          11,
-          'park-and-ride',
-          16,
-          17,
-        ],
+        13,
+        ['match', ['get', 'layerId'], OTHER_PARKING_LAYER_IDS, 6.2, 14],
         13.5,
-        [
-          'match',
-          ['get', 'layerId'],
-          'parking-meters',
-          7,
-          'city-centre-on-street-all',
-          5.5,
-          'disabled-bays',
-          5.5,
-          'ev-chargers',
-          13,
-          'park-and-ride',
-          16,
-          17,
-        ],
+        ['match', ['get', 'layerId'], OTHER_PARKING_LAYER_IDS, 7, 14.8],
         15,
-        [
-          'match',
-          ['get', 'layerId'],
-          'parking-meters',
-          9.5,
-          'city-centre-on-street-all',
-          7.25,
-          'disabled-bays',
-          7.25,
-          'ev-chargers',
-          15,
-          'park-and-ride',
-          16,
-          17,
-        ],
+        ['match', ['get', 'layerId'], OTHER_PARKING_LAYER_IDS, 9.5, 17],
         17,
-        [
-          'match',
-          ['get', 'layerId'],
-          'parking-meters',
-          11.5,
-          'city-centre-on-street-all',
-          12,
-          'disabled-bays',
-          12,
-          'ev-chargers',
-          16,
-          'park-and-ride',
-          16,
-          17,
-        ],
-        19,
-        [
-          'match',
-          ['get', 'layerId'],
-          'parking-meters',
-          11.5,
-          'city-centre-on-street-all',
-          16,
-          'disabled-bays',
-          16,
-          'ev-chargers',
-          16,
-          'park-and-ride',
-          16,
-          17,
-        ],
+        ['match', ['get', 'layerId'], OTHER_PARKING_LAYER_IDS, 12, 20],
       ],
-      'circle-color': 'rgba(37, 99, 235, 0.15)',
-      'circle-stroke-color': '#2563eb',
-      'circle-stroke-width': [
+      'circle-color': [
         'match',
         ['get', 'layerId'],
+        'park-and-ride',
+        'rgba(126, 87, 194, 0.18)',
         'parking-meters',
-        2,
-        'city-centre-on-street-all',
-        2,
+        'rgba(242, 156, 56, 0.22)',
         'disabled-bays',
-        2,
-        2.5,
+        'rgba(25, 135, 189, 0.18)',
+        'ev-chargers',
+        'rgba(27, 163, 126, 0.18)',
+        'rgba(30, 80, 181, 0.16)',
       ],
+      'circle-stroke-color': [
+        'match',
+        ['get', 'layerId'],
+        'park-and-ride',
+        PALETTE.parkAndRide,
+        'parking-meters',
+        PALETTE.parkingMeter,
+        'disabled-bays',
+        PALETTE.disabledBay,
+        'ev-chargers',
+        PALETTE.evRapid,
+        PALETTE.carPark,
+      ],
+      'circle-stroke-width': ['match', ['get', 'layerId'], OTHER_PARKING_LAYER_IDS, 2, 2.5],
     },
   });
 }

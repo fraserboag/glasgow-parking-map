@@ -1,7 +1,10 @@
 import type { LayerConfig } from '../types/parking';
+import { PALETTE } from './palette';
 
-export const GLASGOW_CENTER: [number, number] = [-4.2518, 55.8642];
-export const GLASGOW_DEFAULT_ZOOM = 13.5;
+export const GLASGOW_CENTER: [number, number] = [-4.25879, 55.8627];
+export const GLASGOW_DEFAULT_ZOOM = 14.1;
+export const GLASGOW_MIN_ZOOM = 13;
+export const GLASGOW_MAX_ZOOM = 17;
 /**
  * Maximum pannable map bounds [[west, south], [east, north]] covering Greater Glasgow
  * with a ~20–25 km buffer around the city centre so users in outer suburbs can still
@@ -22,7 +25,7 @@ export const PARKING_LAYERS: LayerConfig[] = [
     url: 'https://www.mapping.glasgow.gov.uk/arcgis_web/rest/services/OPEN_DATA/Car_Parks/MapServer/0',
     fallbackUrl: '/data/fallback/council-car-parks.geojson',
     geometryType: 'point',
-    color: '#1d4ed8', // Blue 700
+    color: PALETTE.carPark, // Deep Heritage Navy (traditional car park blue)
     strokeColor: '#ffffff',
     defaultVisible: true,
     maxRecordCount: 1000,
@@ -37,7 +40,7 @@ export const PARKING_LAYERS: LayerConfig[] = [
     url: 'https://services2.arcgis.com/Ne8d9gKn5SJ3eAaw/arcgis/rest/services/Parking_spaces_city_centre/FeatureServer/1',
     fallbackUrl: '/data/fallback/city-centre-mscp.geojson',
     geometryType: 'point',
-    color: '#4338ca', // Indigo 700
+    color: PALETTE.carPark, // Deep Heritage Navy (shared traditional car park blue)
     strokeColor: '#ffffff',
     defaultVisible: true,
     maxRecordCount: 1000,
@@ -48,26 +51,11 @@ export const PARKING_LAYERS: LayerConfig[] = [
     name: 'Parking Meters',
     shortName: 'Parking Meters',
     description: 'Pay & display machines with their parking zone name',
-    category: 'on-street',
+    category: 'other-parking',
     url: 'https://services2.arcgis.com/Ne8d9gKn5SJ3eAaw/arcgis/rest/services/ParkingMeters/FeatureServer/0',
     fallbackUrl: '/data/fallback/parking-meters.geojson',
     geometryType: 'point',
-    color: '#d97706', // Amber 600
-    strokeColor: '#ffffff',
-    defaultVisible: true,
-    maxRecordCount: 1000,
-    sourceLabel: 'GlasgowGIS',
-  },
-  {
-    id: 'city-centre-on-street-all',
-    name: 'City Centre On-Street Spaces',
-    shortName: 'On-Street Spaces',
-    description: 'Full city centre inventory of on-street parking spaces',
-    category: 'on-street',
-    url: 'https://services2.arcgis.com/Ne8d9gKn5SJ3eAaw/arcgis/rest/services/Parking_spaces_city_centre/FeatureServer/2',
-    fallbackUrl: '/data/fallback/city-centre-on-street-all.geojson',
-    geometryType: 'point',
-    color: '#7c3aed', // Violet 600
+    color: PALETTE.parkingMeter, // Burnished Ochre
     strokeColor: '#ffffff',
     defaultVisible: false,
     maxRecordCount: 1000,
@@ -75,15 +63,15 @@ export const PARKING_LAYERS: LayerConfig[] = [
   },
   {
     id: 'disabled-bays',
-    name: 'Blue Badge Bays',
+    name: 'All Blue Badge Parking',
     shortName: 'Blue Badge Bay',
     description: 'Official city centre Blue Badge bays & community-mapped bays across Greater Glasgow',
-    category: 'on-street',
+    category: 'other-parking',
     url: '/api/parking-layer?id=disabled-bays',
     proxyOnly: true,
     fallbackUrl: '/data/fallback/disabled-bays.geojson',
     geometryType: 'point',
-    color: '#0284c7', // Sky 600
+    color: PALETTE.disabledBay, // Deep Cerulean
     strokeColor: '#ffffff',
     defaultVisible: false,
     maxRecordCount: 1000,
@@ -91,31 +79,16 @@ export const PARKING_LAYERS: LayerConfig[] = [
     licenseLabel: 'OGL v3 / ODbL',
   },
   {
-    id: 'lez-zone',
-    name: 'Low Emission Zone (LEZ)',
-    shortName: 'LEZ Boundary',
-    description: 'Glasgow City Centre Low Emission Zone enforcement boundary',
-    category: 'other',
-    url: 'https://www.mapping.glasgow.gov.uk/arcgis_web/rest/services/OPEN_DATA/Low_Emission_Zone/MapServer/0',
-    fallbackUrl: '/data/fallback/lez-zone.geojson',
-    geometryType: 'polygon',
-    color: '#dc2626', // Red 600
-    strokeColor: '#b91c1c',
-    defaultVisible: false,
-    maxRecordCount: 1000,
-    sourceLabel: 'Glasgow City Council Open Data',
-  },
-  {
     id: 'ev-chargers',
     name: 'EV Charging Stations',
     shortName: 'EV Charger',
     description: 'Public EV chargers at petrol stations, supermarkets, car parks & on-street bays',
-    category: 'other',
+    category: 'other-parking',
     url: '/api/parking-layer?id=ev-chargers',
     proxyOnly: true,
     fallbackUrl: '/data/fallback/ev-chargers.geojson',
     geometryType: 'point',
-    color: '#16a34a', // Green 600
+    color: PALETTE.evRapid, // Botanical Forest
     strokeColor: '#ffffff',
     defaultVisible: false,
     maxRecordCount: 1000,
@@ -123,15 +96,30 @@ export const PARKING_LAYERS: LayerConfig[] = [
     licenseLabel: 'CC BY 4.0',
   },
   {
+    id: 'lez-zone',
+    name: 'Low Emission Zone (LEZ)',
+    shortName: 'LEZ Boundary',
+    description: 'Glasgow City Centre Low Emission Zone enforcement boundary',
+    category: 'misc',
+    url: 'https://www.mapping.glasgow.gov.uk/arcgis_web/rest/services/OPEN_DATA/Low_Emission_Zone/MapServer/0',
+    fallbackUrl: '/data/fallback/lez-zone.geojson',
+    geometryType: 'polygon',
+    color: PALETTE.lezFill, // Terracotta Crimson
+    strokeColor: PALETTE.lezStroke,
+    defaultVisible: false,
+    maxRecordCount: 1000,
+    sourceLabel: 'Glasgow City Council Open Data',
+  },
+  {
     id: 'park-and-ride',
-    name: 'Park & Ride Sites',
+    name: 'Park & Ride',
     shortName: 'Park & Ride',
     description: 'Current rail and subway Park & Ride facilities across Glasgow',
-    category: 'other',
+    category: 'car-parks',
     url: 'https://services2.arcgis.com/Ne8d9gKn5SJ3eAaw/arcgis/rest/services/Park_and_Ride/FeatureServer/3',
     fallbackUrl: '/data/fallback/park-and-ride.geojson',
     geometryType: 'point',
-    color: '#be185d', // Pink 700
+    color: PALETTE.parkAndRide, // Deep Plum
     strokeColor: '#ffffff',
     defaultVisible: true,
     maxRecordCount: 2000,
@@ -145,6 +133,6 @@ export const LAYER_BY_ID: Record<string, LayerConfig> = Object.fromEntries(
 
 export const CATEGORY_LABELS: Record<LayerConfig['category'], string> = {
   'car-parks': 'Car Parks',
-  'on-street': 'On-Street & Meters',
-  other: 'Other',
+  'other-parking': 'Other Parking',
+  misc: 'Misc',
 };

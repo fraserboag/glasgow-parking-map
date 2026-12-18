@@ -23,7 +23,7 @@ import {
   writeUrlState,
 } from './utils/urlState';
 
-const DEFAULT_PAGE_TITLE = 'Glasgow Parking Map | Car Parks, On-Street Bays & LEZ';
+const DEFAULT_PAGE_TITLE = 'Glasgow Parking Map | Car Parks, Parking Meters & LEZ';
 const DEFAULT_VISIBLE_LAYER_IDS = PARKING_LAYERS.filter((l) => l.defaultVisible)
   .map((l) => l.id)
   .sort();
@@ -328,7 +328,7 @@ export function App() {
   const activeLayerCount = Object.values(visibility).filter(Boolean).length;
 
   return (
-    <div className="flex h-full w-full overflow-hidden bg-slate-100">
+    <div className="relative h-full w-full overflow-hidden bg-slate-100">
       <LayerSidebar
         isOpen={isSidebarOpen}
         onClose={() => setIsSidebarOpen(false)}
@@ -342,26 +342,27 @@ export function App() {
         onOpenGuide={() => setIsGuideOpen(true)}
       />
 
-      <main className="relative flex-1 overflow-hidden">
-        {/* Top-left floating toolbar: Layer drawer, Search, Locate */}
-        <div className="pointer-events-none absolute inset-x-0 top-3 z-20 px-3 sm:left-4 sm:right-14 sm:top-4 sm:px-0">
-          <div className="flex items-start gap-2">
-            {!isSidebarOpen && (
-              <button
-                type="button"
-                onClick={() => setIsSidebarOpen(true)}
-                aria-label="Open map layers"
-                className="pointer-events-auto flex h-10 shrink-0 items-center gap-2 rounded-xl border border-slate-200 bg-white/95 px-3 text-xs font-semibold text-slate-800 shadow-md backdrop-blur transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
-              >
-                <Layers className="h-4 w-4 text-blue-700" />
-                <span className="hidden sm:inline">Layers</span>
-                <span className="rounded-full bg-blue-100 px-1.5 py-0.5 text-[10px] font-bold text-blue-800">
-                  {activeLayerCount}
-                </span>
-              </button>
-            )}
+      <main className="relative h-full w-full overflow-hidden">
+        {/* Floating toolbar: Layers button (top-left) and Search + Locate (top-center on desktop) */}
+        <div className="pointer-events-none absolute inset-x-0 top-3 z-20 px-3 sm:left-4 sm:right-14 sm:top-4 sm:px-0 md:right-4">
+          <div className="relative flex items-start gap-2 md:block">
+            <button
+              type="button"
+              onClick={() => setIsSidebarOpen(true)}
+              aria-label="Open map layers"
+              aria-expanded={isSidebarOpen}
+              aria-hidden={isSidebarOpen}
+              tabIndex={isSidebarOpen ? -1 : 0}
+              className="pointer-events-auto flex h-10 shrink-0 items-center gap-2 rounded-xl border border-slate-200 bg-white/95 px-3 text-xs font-semibold text-slate-800 shadow-md backdrop-blur transition hover:border-brand-border hover:bg-brand-soft hover:text-brand"
+            >
+              <Layers className="h-4 w-4 text-brand" />
+              <span className="hidden sm:inline">Layers</span>
+              <span className="rounded-full bg-brand-soft px-1.5 py-0.5 text-[10px] font-bold text-brand">
+                {activeLayerCount}
+              </span>
+            </button>
 
-            <div className="pointer-events-auto min-w-0 flex-1 max-w-md">
+            <div className="pointer-events-auto min-w-0 flex-1 max-w-md md:absolute md:left-1/2 md:top-0 md:w-full md:-translate-x-1/2">
               <SearchBar
                 onSelectLocation={handleSelectLocation}
                 onLocateMe={handleLocateMe}
@@ -395,6 +396,7 @@ export function App() {
           <NearestCarParksCard
             referenceLabel={referencePoint.label}
             items={carParkItems}
+            isSidebarOpen={isSidebarOpen}
             onSelectCarPark={handleSelectCarPark}
             onClose={() => setShowNearestCard(false)}
           />

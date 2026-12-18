@@ -1,4 +1,4 @@
-import type { Feature, FeatureCollection, Geometry, Position } from 'geojson';
+import type { FeatureCollection, Position } from 'geojson';
 import type { CarPark, LayerId, ParkingFeature } from '../types/parking';
 import { extractFeatureCoordinates, normalizeFeature, normalizeMatchKey } from '../services/arcgisProvider';
 import { inferLayerIdFromFeatureId } from './urlState';
@@ -238,85 +238,6 @@ export function reconcileCarParkLayers(
     : undefined;
 
   return { councilFc, privateFc };
-}
-
-const CITY_CENTRE_DISABLED_DEDUP_METERS = 20;
-
-/**
- * Enriches City Centre On-Street Spaces with any community-mapped Blue Badge bays
- * (from `disabled-bays`) that fall within the city-centre extent and are not already
- * represented by an existing council disabled bay.
- */
-export function reconcileCityCentreOnStreetLayer(
-  rawOnStreetFc?: FeatureCollection,
-  rawDisabledBaysFc?: FeatureCollection,
-): FeatureCollection | undefined {
-  if (!rawOnStreetFc) return undefined;
-  if (!rawDisabledBaysFc || rawDisabledBaysFc.features.length === 0) return rawOnStreetFc;
-
-  let minLng = Number.POSITIVE_INFINITY;
-  let maxLng = Number.NEGATIVE_INFINITY;
-  let minLat = Number.POSITIVE_INFINITY;
-  let maxLat = Number.NEGATIVE_INFINITY;
-  const existingDisabledCoords: Array<[number, number]> = [];
-
-  for (const feat of rawOnStreetFc.features) {
-    const coords = extractFeatureCoordinates(feat.geometry);
-    if (!coords) continue;
-    const [lng, lat] = coords;
-    if (lng < minLng) minLng = lng;
-    if (lng > maxLng) maxLng = lng;
-    if (lat < minLat) minLat = lat;
-    if (lat > maxLat) maxLat = lat;
-
-    const props = (feat.properties ?? {}) as Record<string, unknown>;
-    const isDisabled =
-      String(props.disabled ?? '0') === '1' ||
-      String(props.type ?? '')
-        .trim()
-        .toLowerCase()
-        .includes('disabled');
-    if (isDisabled) {
-      existingDisabledCoords.push(coords);
-    }
-  }
-
-  if (!Number.isFinite(minLng)) return rawOnStreetFc;
-
-  const extraFeatures: Feature<Geometry>[] = [];
-  for (const feat of rawDisabledBaysFc.features) {
-    const props = (feat.properties ?? {}) as Record<string, unknown>;
-    if (String(props.source ?? '').toLowerCase() === 'council') continue;
-
-    const coords = extractFeatureCoordinates(feat.geometry);
-    if (!coords) continue;
-    const [lng, lat] = coords;
-    if (lng < minLng || lng > maxLng || lat < minLat || lat > maxLat) continue;
-    if (
-      existingDisabledCoords.some(
-        (existing) => haversineMeters(coords, existing) < CITY_CENTRE_DISABLED_DEDUP_METERS,
-      )
-    ) {
-      continue;
-    }
-
-    extraFeatures.push({
-      ...feat,
-      properties: {
-        ...props,
-        source: 'osm',
-        type: 'disabled',
-        disabled: '1',
-      },
-    });
-  }
-
-  if (extraFeatures.length === 0) return rawOnStreetFc;
-
-  return {
-    type: 'FeatureCollection',
-    features: [...rawOnStreetFc.features, ...extraFeatures],
-  };
 }
 
 export interface NearestCarParkItem {
