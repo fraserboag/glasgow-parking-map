@@ -88,15 +88,21 @@ function writePersistedCache(layerId: LayerId, entry: PersistedLayerCache): void
   if (!storage) return;
 
   try {
-    const shouldPersistData =
-      !entry.data || entry.data.features.length <= MAX_LOCAL_STORAGE_FEATURES;
-    const toStore: PersistedLayerCache = shouldPersistData
-      ? entry
-      : {
+    const isTooLargeToPersist =
+      Boolean(entry.data) && entry.data!.features.length > MAX_LOCAL_STORAGE_FEATURES;
+    if (isTooLargeToPersist && entry.status === 'ok' && !entry.matchesSnapshot) {
+      // Avoid persisting a fresh 'ok' marker without the updated data, which would
+      // otherwise cause the next load to silently serve the stale bundled snapshot.
+      storage.removeItem(`${CACHE_PREFIX}${layerId}`);
+      return;
+    }
+    const toStore: PersistedLayerCache = isTooLargeToPersist
+      ? {
           checkedAt: entry.checkedAt,
           status: entry.status,
           matchesSnapshot: entry.matchesSnapshot,
-        };
+        }
+      : entry;
     storage.setItem(`${CACHE_PREFIX}${layerId}`, JSON.stringify(toStore));
   } catch {
     // Non-fatal: in-memory cache still holds the entry

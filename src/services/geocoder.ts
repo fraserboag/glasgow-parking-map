@@ -66,8 +66,9 @@ export async function searchGlasgowLocations(
   if (trimmed.length < 2) return [];
 
   if (USE_EDGE_PROXY) {
+    const normalizedQuery = trimmed.replace(/\s+/g, ' ').toLowerCase();
     try {
-      const response = await fetch(`/api/geocode?q=${encodeURIComponent(trimmed)}`, {
+      const response = await fetch(`/api/geocode?q=${encodeURIComponent(normalizedQuery)}`, {
         signal,
         headers: { Accept: 'application/json' },
       });

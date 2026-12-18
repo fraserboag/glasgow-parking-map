@@ -111,6 +111,7 @@ export function ParkingMap({
     canvas.addEventListener('webglcontextlost', handleContextLost);
 
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+    map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
 
     map.on('moveend', () => {
       const center = map.getCenter();

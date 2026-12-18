@@ -74,8 +74,9 @@ export async function GET(request: Request): Promise<Response> {
     try {
       const geojson = await fetchDisabledBaysGeoJson({
         userAgent: USER_AGENT,
-        overpassTimeoutMs: 15_000,
-        councilTimeoutMs: 10_000,
+        overpassTimeoutMs: 4_500,
+        councilTimeoutMs: 5_000,
+        raceMirrors: true,
       });
       return geoJsonResponse(geojson);
     } catch (err) {

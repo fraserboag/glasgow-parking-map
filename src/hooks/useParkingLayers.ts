@@ -130,16 +130,15 @@ export function useParkingLayers(initialLayers?: LayerId[]) {
   }, []);
 
   // Load all initially visible layers independently on mount, plus `lez-zone`
-  // so LEZ classification is available for Nearest Car Parks even if the overlay is hidden.
-  // Also preload car park layers when `ev-chargers` or `disabled-bays` is visible so
-  // car parks with EV charging or Blue Badge bays can be shown.
+  // and the two lightweight car park layers (~16 KB combined) so LEZ classification
+  // and Nearest Car Parks always work even on shared URLs with car parks toggled off.
   useEffect(() => {
     PARKING_LAYERS.forEach((layer) => {
       if (
         visibility[layer.id] ||
         layer.id === 'lez-zone' ||
-        ((layer.id === 'council-car-parks' || layer.id === 'private-car-parks') &&
-          (visibility['ev-chargers'] || visibility['disabled-bays']))
+        layer.id === 'council-car-parks' ||
+        layer.id === 'private-car-parks'
       ) {
         void loadLayer(layer.id);
       }

@@ -4,9 +4,8 @@
  * Route: GET /api/geocode?q=<query>
  *
  * - Protects upstream geocoders under high traffic via 24h Vercel CDN edge caching.
- * - Uses Ordnance Survey Places API when `OS_PLACES_API_KEY` is configured in Vercel
- *   (recommended for production UK postcode accuracy), falling back to Photon (Komoot)
- *   and OpenStreetMap Nominatim.
+ * - Queries Photon (Komoot) first and falls back to OpenStreetMap Nominatim when Photon
+ *   errors or returns no results (e.g. UK postcodes).
  */
 
 const GLASGOW_BBOX = {
@@ -30,6 +29,10 @@ interface GeocodeResult {
 const CACHE_HEADERS = {
   'Content-Type': 'application/json; charset=utf-8',
   'Cache-Control': 'public, s-maxage=86400, stale-while-revalidate=604800',
+};
+const EMPTY_CACHE_HEADERS = {
+  'Content-Type': 'application/json; charset=utf-8',
+  'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600',
 };
 
 async function searchPhoton(query: string): Promise<GeocodeResult[]> {
@@ -80,7 +83,7 @@ async function searchPhoton(query: string): Promise<GeocodeResult[]> {
         .join(', ');
 
       return {
-        id: `photon-${p.osm_id ?? idx}`,
+        id: `photon-${p.osm_id ?? 'x'}-${idx}`,
         shortName: primary,
         displayName: secondary ? `${primary}, ${secondary}` : primary,
         lat,
@@ -139,28 +142,39 @@ export async function GET(request: Request): Promise<Response> {
   if (query.length < 2 || query.length > 100) {
     return new Response(JSON.stringify({ results: [] }), {
       status: 200,
-      headers: CACHE_HEADERS,
+      headers: EMPTY_CACHE_HEADERS,
     });
   }
 
+  let photonFailed = false;
   try {
-    const results = await searchPhoton(query);
-    return new Response(JSON.stringify({ results, provider: 'photon' }), {
-      status: 200,
-      headers: CACHE_HEADERS,
-    });
-  } catch {
-    try {
-      const results = await searchNominatim(query);
-      return new Response(JSON.stringify({ results, provider: 'nominatim' }), {
+    const photonResults = await searchPhoton(query);
+    if (photonResults.length > 0) {
+      return new Response(JSON.stringify({ results: photonResults, provider: 'photon' }), {
         status: 200,
         headers: CACHE_HEADERS,
       });
-    } catch {
-      return new Response(JSON.stringify({ error: 'Geocoding service temporarily unavailable' }), {
-        status: 502,
-        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+    }
+  } catch {
+    photonFailed = true;
+  }
+
+  try {
+    const nominatimResults = await searchNominatim(query);
+    return new Response(JSON.stringify({ results: nominatimResults, provider: 'nominatim' }), {
+      status: 200,
+      headers: nominatimResults.length > 0 ? CACHE_HEADERS : EMPTY_CACHE_HEADERS,
+    });
+  } catch {
+    if (!photonFailed) {
+      return new Response(JSON.stringify({ results: [], provider: 'photon' }), {
+        status: 200,
+        headers: EMPTY_CACHE_HEADERS,
       });
     }
+    return new Response(JSON.stringify({ error: 'Geocoding service temporarily unavailable' }), {
+      status: 502,
+      headers: { 'Content-Type': 'application/json; charset=utf-8' },
+    });
   }
 }

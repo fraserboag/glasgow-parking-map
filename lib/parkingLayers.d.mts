@@ -36,6 +36,7 @@ export function fetchDisabledBaysGeoJson(options?: {
   userAgent?: string;
   overpassTimeoutMs?: number;
   councilTimeoutMs?: number;
+  raceMirrors?: boolean;
 }): Promise<SimpleFeatureCollection>;
 
 export function fetchArcGisLayerGeoJson(

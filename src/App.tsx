@@ -73,7 +73,16 @@ export function App() {
   const [userLocation, setUserLocation] = useState<{ lng: number; lat: number } | null>(null);
   const [isLocating, setIsLocating] = useState(false);
   const [locateError, setLocateError] = useState<string | null>(null);
+  const locateErrorTimerRef = useRef<number | null>(null);
   const restoredSelectedRef = useRef(false);
+
+  useEffect(() => {
+    return () => {
+      if (locateErrorTimerRef.current !== null) {
+        window.clearTimeout(locateErrorTimerRef.current);
+      }
+    };
+  }, []);
 
   // Build deduplicated car park list only when the Nearest Car Parks card is visible
   const carParkItems = useMemo(() => {
@@ -217,6 +226,10 @@ export function App() {
 
     setIsLocating(true);
     setLocateError(null);
+    if (locateErrorTimerRef.current !== null) {
+      window.clearTimeout(locateErrorTimerRef.current);
+      locateErrorTimerRef.current = null;
+    }
 
     navigator.geolocation.getCurrentPosition(
       (pos) => {
@@ -238,7 +251,13 @@ export function App() {
             ? 'Location permission denied.'
             : 'Unable to determine your location.',
         );
-        window.setTimeout(() => setLocateError(null), 4000);
+        if (locateErrorTimerRef.current !== null) {
+          window.clearTimeout(locateErrorTimerRef.current);
+        }
+        locateErrorTimerRef.current = window.setTimeout(() => {
+          setLocateError(null);
+          locateErrorTimerRef.current = null;
+        }, 4000);
       },
       { enableHighAccuracy: true, timeout: 10000 },
     );
@@ -397,6 +416,7 @@ export function App() {
             referenceLabel={referencePoint.label}
             items={carParkItems}
             isSidebarOpen={isSidebarOpen}
+            hasSelectedFeature={Boolean(selectedFeature)}
             onSelectCarPark={handleSelectCarPark}
             onClose={() => setShowNearestCard(false)}
           />
