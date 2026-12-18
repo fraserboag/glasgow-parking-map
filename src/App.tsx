@@ -353,7 +353,7 @@ export function App() {
               aria-expanded={isSidebarOpen}
               aria-hidden={isSidebarOpen}
               tabIndex={isSidebarOpen ? -1 : 0}
-              className="pointer-events-auto flex h-10 shrink-0 items-center gap-2 rounded-xl border border-slate-200 bg-white/95 px-3 text-xs font-semibold text-slate-800 shadow-md backdrop-blur transition hover:border-brand-border hover:bg-brand-soft hover:text-brand"
+              className="pointer-events-auto flex h-10 shrink-0 items-center gap-2 rounded-xl border border-slate-200 bg-white/95 px-3 text-xs font-semibold text-slate-800 shadow-md transition hover:border-brand-border hover:bg-brand-soft hover:text-brand md:backdrop-blur"
             >
               <Layers className="h-4 w-4 text-brand" />
               <span className="hidden sm:inline">Layers</span>

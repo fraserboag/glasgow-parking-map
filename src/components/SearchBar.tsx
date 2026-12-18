@@ -94,9 +94,11 @@ export function SearchBar({
               setIsOpen(false);
             }
           }}
-          placeholder="Search Glasgow street, postcode, or landmark…"
+          placeholder="Search street, postcode, or landmark…"
           aria-label="Search Glasgow address or postcode"
-          className="w-full rounded-xl border border-slate-200 bg-white/95 py-2.5 pl-9 pr-9 text-sm text-slate-900 shadow-md backdrop-blur placeholder:text-slate-400 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+          className={`h-10 w-full rounded-xl border border-slate-200 bg-white/95 py-1.5 pl-9 ${
+            query || isSearching ? 'pr-9' : 'pr-3'
+          } text-base text-slate-900 shadow-md placeholder:text-slate-400 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 sm:text-sm md:backdrop-blur`}
         />
         {isSearching ? (
           <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-brand" />
@@ -165,7 +167,7 @@ export function SearchBar({
           disabled={isLocating}
           aria-label="Show my location"
           aria-describedby="locate-me-tooltip"
-          className="peer flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white/95 text-slate-700 shadow-md backdrop-blur transition hover:border-brand-border hover:bg-brand-soft hover:text-brand disabled:opacity-60"
+          className="peer flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white/95 text-slate-700 shadow-md transition hover:border-brand-border hover:bg-brand-soft hover:text-brand disabled:opacity-60 md:backdrop-blur"
         >
           {isLocating ? (
             <Loader2 className="h-4 w-4 animate-spin text-brand" />

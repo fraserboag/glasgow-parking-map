@@ -335,6 +335,14 @@ async function fetchLiveGeoJson(
   };
 }
 
+function scheduleBackgroundTask(task: () => void): void {
+  if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+    window.requestIdleCallback(() => task(), { timeout: 3000 });
+  } else {
+    task();
+  }
+}
+
 /**
  * Loads a parking layer using a snapshot-first, infrequently revalidated strategy:
  *
@@ -374,36 +382,42 @@ export async function fetchLayerGeoJson(
     if (initialData) {
       if (!backgroundRevalidating.has(layer.id)) {
         backgroundRevalidating.add(layer.id);
-        void (async () => {
-          try {
-            const liveData = await fetchLiveGeoJson(layer, signal);
-            const snapshot =
-              snapshotMemoryCache.get(layer.id) ?? (await fetchSnapshotGeoJson(layer, signal));
-            const matchesSnapshot = snapshot
-              ? !hasFeatureCollectionChanged(snapshot, liveData)
-              : false;
+        scheduleBackgroundTask(() => {
+          void (async () => {
+            try {
+              const liveData = await fetchLiveGeoJson(layer, signal);
+              const snapshot =
+                snapshotMemoryCache.get(layer.id) ?? (await fetchSnapshotGeoJson(layer, signal));
+              const matchesSnapshot = snapshot
+                ? !hasFeatureCollectionChanged(snapshot, liveData)
+                : false;
 
-            writePersistedCache(layer.id, {
-              checkedAt: Date.now(),
-              status: 'ok',
-              matchesSnapshot,
-              ...(matchesSnapshot ? {} : { data: liveData }),
-            });
+              writePersistedCache(layer.id, {
+                checkedAt: Date.now(),
+                status: 'ok',
+                matchesSnapshot,
+                ...(matchesSnapshot ? {} : { data: liveData }),
+              });
 
-            if (hasFeatureCollectionChanged(initialData, liveData)) {
-              onLiveUpdate?.(liveData);
+              const changedFromInitial =
+                initialData === snapshot
+                  ? !matchesSnapshot
+                  : hasFeatureCollectionChanged(initialData, liveData);
+              if (changedFromInitial) {
+                onLiveUpdate?.(liveData);
+              }
+            } catch {
+              // Live API unavailable or timed out: stay on snapshot and back off for 1 hour
+              writePersistedCache(layer.id, {
+                checkedAt: Date.now(),
+                status: 'failed',
+                ...(cached?.data ? { data: cached.data } : {}),
+              });
+            } finally {
+              backgroundRevalidating.delete(layer.id);
             }
-          } catch {
-            // Live API unavailable or timed out: stay on snapshot and back off for 1 hour
-            writePersistedCache(layer.id, {
-              checkedAt: Date.now(),
-              status: 'failed',
-              ...(cached?.data ? { data: cached.data } : {}),
-            });
-          } finally {
-            backgroundRevalidating.delete(layer.id);
-          }
-        })();
+          })();
+        });
       }
 
       return { data: initialData, isFallback: false };

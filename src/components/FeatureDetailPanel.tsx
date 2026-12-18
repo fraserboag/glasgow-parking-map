@@ -94,7 +94,7 @@ export function FeatureDetailPanel({
     <div
       role="dialog"
       aria-label={feature.name}
-      className="absolute inset-x-3 bottom-3 z-30 max-h-[65vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl ring-1 ring-slate-900/5 sm:left-auto sm:right-4 sm:bottom-6 sm:w-96 sm:max-w-[calc(100%-2rem)]"
+      className="absolute inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 max-h-[65vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl ring-1 ring-slate-900/5 sm:left-auto sm:right-4 sm:bottom-6 sm:w-96 sm:max-w-[calc(100%-2rem)]"
     >
       {/* Top accent bar */}
       <div className="h-1.5 w-full" style={{ backgroundColor: accentColor }} />

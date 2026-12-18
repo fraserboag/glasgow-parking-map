@@ -95,6 +95,7 @@ export function ParkingMap({
         minZoom: GLASGOW_MIN_ZOOM,
         maxZoom: GLASGOW_MAX_ZOOM,
         maxBounds: GLASGOW_MAX_BOUNDS,
+        pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
         attributionControl: false,
       });
     } catch {
@@ -110,7 +111,6 @@ export function ParkingMap({
     canvas.addEventListener('webglcontextlost', handleContextLost);
 
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
-    map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
 
     map.on('moveend', () => {
       const center = map.getCenter();
@@ -145,13 +145,29 @@ export function ParkingMap({
         if (!lyr) return false;
         return map.getLayoutProperty(entry.mapLayerId, 'visibility') !== 'none';
       });
+      if (activeLayers.length === 0) {
+        onSelectRef.current(null);
+        return;
+      }
+
+      const isCoarsePointer =
+        typeof window !== 'undefined' &&
+        window.matchMedia?.('(pointer: coarse)').matches;
+      const queryGeometry: maplibregl.PointLike | [maplibregl.PointLike, maplibregl.PointLike] =
+        isCoarsePointer
+          ? [
+              [event.point.x - 8, event.point.y - 8],
+              [event.point.x + 8, event.point.y + 8],
+            ]
+          : event.point;
+
+      const hits = map.queryRenderedFeatures(queryGeometry, {
+        layers: activeLayers.map((entry) => entry.mapLayerId),
+      });
 
       for (const entry of activeLayers) {
-        const hits = map.queryRenderedFeatures(event.point, {
-          layers: [entry.mapLayerId],
-        });
-        if (hits.length > 0) {
-          const hit = hits[0];
+        const hit = hits.find((feature) => feature.layer.id === entry.mapLayerId);
+        if (hit) {
           const coords = extractFeatureCoordinates(hit.geometry) ?? [
             event.lngLat.lng,
             event.lngLat.lat,

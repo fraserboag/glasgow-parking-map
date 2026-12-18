@@ -55,7 +55,7 @@ export default defineConfig(() => {
         output: {
           manualChunks: {
             maplibre: ['maplibre-gl'],
-            'react-vendor': ['react', 'react-dom'],
+            'react-vendor': ['react', 'react-dom', 'react-dom/client'],
             icons: ['lucide-react'],
           },
         },

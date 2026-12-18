@@ -25,7 +25,7 @@ export function NearestCarParksCard({
   return (
     <section
       aria-label="Nearest car parks"
-      className={`absolute bottom-3 left-3 right-3 z-20 max-h-60 overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-xl ring-1 ring-slate-900/5 backdrop-blur transition-transform duration-200 ease-out sm:bottom-10 sm:left-4 sm:right-auto sm:w-84 sm:max-w-[calc(100%-2rem)] ${
+      className={`absolute bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-3 right-3 z-20 max-h-60 overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-xl ring-1 ring-slate-900/5 transition-transform duration-200 ease-out sm:bottom-10 sm:left-4 sm:right-auto sm:w-84 sm:max-w-[calc(100%-2rem)] md:backdrop-blur ${
         isSidebarOpen ? 'md:translate-x-84' : 'translate-x-0'
       }`}
     >

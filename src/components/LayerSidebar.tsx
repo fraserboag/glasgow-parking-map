@@ -130,7 +130,7 @@ export function LayerSidebar({
       {/* Mobile backdrop */}
       {isOpen && (
         <div
-          className="fixed inset-0 z-30 bg-slate-900/30 backdrop-blur-[1px] md:hidden"
+          className="fixed inset-0 z-30 bg-slate-900/35 md:hidden"
           onClick={onClose}
           aria-hidden="true"
         />
