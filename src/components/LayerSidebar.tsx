@@ -130,7 +130,7 @@ export function LayerSidebar({
       {/* Mobile backdrop */}
       {isOpen && (
         <div
-          className="fixed inset-0 z-30 bg-slate-900/35 md:hidden"
+          className="fixed inset-0 z-30 animate-backdrop-in bg-slate-900/35 md:hidden"
           onClick={onClose}
           aria-hidden="true"
         />
@@ -154,10 +154,10 @@ export function LayerSidebar({
               className="h-9 w-9 shrink-0 rounded-[9px] shadow-sm"
             />
             <div>
-              <h1 className="text-sm font-bold leading-tight text-slate-900">
+              <h1 className="text-base font-bold leading-tight text-slate-900 sm:text-sm">
                 Glasgow Parking Map
               </h1>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[13px] text-slate-500 sm:text-[11px]">
                 {activeCount} of {PARKING_LAYERS.length} layers active
               </p>
             </div>
@@ -168,21 +168,22 @@ export function LayerSidebar({
             onClick={onClose}
             title="Close sidebar"
             aria-label="Close sidebar"
-            className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+            className="cursor-pointer rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Layer groups */}
-        <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4">
-          {CATEGORY_ORDER.map((category) => {
+        {/* Scrollable body (layer groups + footer) */}
+        <div className="flex flex-1 flex-col overflow-y-auto">
+          <div className="flex-1 space-y-5 px-4 py-4">
+            {CATEGORY_ORDER.map((category) => {
             const layers = PARKING_LAYERS.filter((l) => l.category === category);
             if (layers.length === 0) return null;
 
             return (
               <section key={category}>
-                <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                <h2 className="mb-2 text-[13px] font-semibold uppercase tracking-wider text-slate-400 sm:text-[11px]">
                   {CATEGORY_LABELS[category]}
                 </h2>
                 <div className="space-y-2">
@@ -207,11 +208,11 @@ export function LayerSidebar({
                               className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 border-white bg-slate-700 shadow-sm ring-1 ring-slate-900/10"
                               aria-hidden="true"
                             />
-                            <span className="truncate text-xs font-semibold text-slate-800">
+                            <span className="truncate text-sm font-semibold text-slate-800 sm:text-xs">
                               Reference Landmarks
                             </span>
                           </div>
-                          <div className="mt-1 text-[10px] text-slate-400">
+                          <div className="mt-1 text-xs text-slate-400 sm:text-[10px]">
                             {GLASGOW_LANDMARKS.length} landmarks
                           </div>
                         </div>
@@ -264,7 +265,7 @@ export function LayerSidebar({
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-2">
                               <LegendSwatch layer={layer} />
-                              <span className="truncate text-xs font-semibold text-slate-800">
+                              <span className="truncate text-sm font-semibold text-slate-800 sm:text-xs">
                                 {layer.name}
                               </span>
                             </div>
@@ -273,7 +274,7 @@ export function LayerSidebar({
                             {(state.status === 'loading' ||
                               state.status === 'error' ||
                               (state.status === 'loaded' && (checked || state.isFallback))) && (
-                              <div className="mt-1 flex items-center justify-between text-[10px]">
+                              <div className="mt-1 flex items-center justify-between text-xs sm:text-[10px]">
                                 {state.status === 'loading' && (
                                   <span className="inline-flex items-center gap-1 text-brand">
                                     <Loader2 className="h-3 w-3 animate-spin" />
@@ -332,7 +333,7 @@ export function LayerSidebar({
                               !state.isFallback &&
                               filteredCount > 0 && (
                                 <div
-                                  className={`mt-1 flex items-center gap-1 text-[10px] font-medium ${
+                                  className={`mt-1 flex items-center gap-1 text-xs font-medium sm:text-[10px] ${
                                     showEvFilter && showDisabledFilter
                                       ? 'text-[#0D7A67]'
                                       : showEvFilter
@@ -348,7 +349,7 @@ export function LayerSidebar({
                                 </div>
                               )}
                             {layer.id === 'ev-chargers' && checked && (
-                              <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[10px] text-slate-500">
+                              <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500 sm:text-[10px]">
                                 <span className="inline-flex items-center gap-1">
                                   <span
                                     className="h-2.5 w-2.5 rounded-full ring-1 ring-slate-900/15"
@@ -381,48 +382,49 @@ export function LayerSidebar({
               </section>
             );
           })}
-        </div>
+          </div>
 
-        {/* Footer & Data Attribution */}
-        <footer className="border-t border-slate-200 bg-slate-50 px-4 py-3 text-[10px] leading-relaxed text-slate-500">
-          <p>
-            Data: Glasgow City Council (
-            <a
-              href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
-              target="_blank"
-              rel="noreferrer"
-              className="underline transition hover:text-slate-700"
-            >
-              OGL v3.0
-            </a>
-            ),{' '}
-            <a
-              href="https://openchargemap.org/"
-              target="_blank"
-              rel="noreferrer"
-              className="underline transition hover:text-slate-700"
-            >
-              Open Charge Map
-            </a>{' '}
-            (CC BY 4.0), ©{' '}
-            <a
-              href="https://www.openstreetmap.org/copyright"
-              target="_blank"
-              rel="noreferrer"
-              className="underline transition hover:text-slate-700"
-            >
-              OpenStreetMap
-            </a>{' '}
-            (ODbL) &amp; © CARTO ·{' '}
-            <button
-              type="button"
-              onClick={onOpenGuide}
-              className="inline cursor-pointer underline transition hover:text-slate-700"
-            >
-              Parking Guide &amp; FAQ
-            </button>
-          </p>
-        </footer>
+          {/* Footer & Data Attribution */}
+          <footer className="border-t border-slate-200 bg-slate-50 px-4 py-3 text-xs leading-relaxed text-slate-500 sm:text-[10px]">
+            <p>
+              Data: Glasgow City Council (
+              <a
+                href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
+                target="_blank"
+                rel="noreferrer"
+                className="underline transition hover:text-slate-700"
+              >
+                OGL v3.0
+              </a>
+              ),{' '}
+              <a
+                href="https://openchargemap.org/"
+                target="_blank"
+                rel="noreferrer"
+                className="underline transition hover:text-slate-700"
+              >
+                Open Charge Map
+              </a>{' '}
+              (CC BY 4.0), ©{' '}
+              <a
+                href="https://www.openstreetmap.org/copyright"
+                target="_blank"
+                rel="noreferrer"
+                className="underline transition hover:text-slate-700"
+              >
+                OpenStreetMap
+              </a>{' '}
+              (ODbL) &amp; © CARTO ·{' '}
+              <button
+                type="button"
+                onClick={onOpenGuide}
+                className="inline cursor-pointer underline transition hover:text-slate-700"
+              >
+                Parking Guide &amp; FAQ
+              </button>
+            </p>
+          </footer>
+        </div>
       </aside>
     </>
   );

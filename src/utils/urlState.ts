@@ -1,4 +1,10 @@
-import { GLASGOW_MAX_BOUNDS, GLASGOW_MAX_ZOOM, GLASGOW_MIN_ZOOM, LAYER_BY_ID } from '../config/layers';
+import {
+  GLASGOW_MAX_BOUNDS,
+  GLASGOW_MAX_ZOOM,
+  GLASGOW_MIN_ZOOM,
+  GLASGOW_MOBILE_MIN_ZOOM,
+  LAYER_BY_ID,
+} from '../config/layers';
 import type { LayerId } from '../types/parking';
 
 export interface UrlMapState {
@@ -29,7 +35,8 @@ export function parseUrlState(search: string): UrlMapState {
     state.lat = lat;
     state.lng = lng;
   }
-  if (Number.isFinite(zoom) && zoom >= GLASGOW_MIN_ZOOM && zoom <= GLASGOW_MAX_ZOOM) {
+  const minAllowedZoom = Math.min(GLASGOW_MIN_ZOOM, GLASGOW_MOBILE_MIN_ZOOM);
+  if (Number.isFinite(zoom) && zoom >= minAllowedZoom && zoom <= GLASGOW_MAX_ZOOM) {
     state.zoom = zoom;
   }
 

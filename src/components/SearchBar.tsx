@@ -113,18 +113,18 @@ export function SearchBar({
               onClear?.();
             }}
             aria-label="Clear search"
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer rounded-full p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
           >
             <X className="h-4 w-4" />
           </button>
         ) : null}
 
         {isOpen && (results.length > 0 || searchError || (query.trim().length >= 2 && !isSearching)) && (
-          <div className="absolute left-0 right-0 top-full z-30 mt-1.5 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
+          <div className="absolute left-0 right-0 top-full z-30 mt-1.5 origin-top animate-pop-down overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
             {searchError ? (
-              <div className="px-3.5 py-2.5 text-xs text-red-600">{searchError}</div>
+              <div className="px-3.5 py-2.5 text-sm text-red-600 sm:text-xs">{searchError}</div>
             ) : results.length === 0 ? (
-              <div className="px-3.5 py-2.5 text-xs text-slate-500">
+              <div className="px-3.5 py-2.5 text-sm text-slate-500 sm:text-xs">
                 No matching Glasgow locations found.
               </div>
             ) : (
@@ -139,21 +139,21 @@ export function SearchBar({
                         setQuery(item.shortName);
                         setIsOpen(false);
                       }}
-                      className="flex w-full items-start gap-2.5 px-3.5 py-2.5 text-left transition hover:bg-brand-soft/70"
+                      className="flex w-full cursor-pointer items-start gap-2.5 px-3.5 py-2.5 text-left transition hover:bg-brand-soft/70"
                     >
                       <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
                       <div className="min-w-0">
-                        <div className="truncate text-sm font-medium text-slate-900">
+                        <div className="truncate text-base font-medium text-slate-900 sm:text-sm">
                           {item.shortName}
                         </div>
-                        <div className="truncate text-xs text-slate-500">{item.displayName}</div>
+                        <div className="truncate text-sm text-slate-500 sm:text-xs">{item.displayName}</div>
                       </div>
                     </button>
                   </li>
                 ))}
               </ul>
             )}
-            <div className="border-t border-slate-100 bg-slate-50 px-3 py-1 text-[10px] text-slate-400">
+            <div className="border-t border-slate-100 bg-slate-50 px-3 py-1 text-xs text-slate-400 sm:text-[10px]">
               Search powered by OpenStreetMap
             </div>
           </div>
@@ -167,7 +167,7 @@ export function SearchBar({
           disabled={isLocating}
           aria-label="Show my location"
           aria-describedby="locate-me-tooltip"
-          className="peer flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white/95 text-slate-700 shadow-md transition hover:border-brand-border hover:bg-brand-soft hover:text-brand disabled:opacity-60 md:backdrop-blur"
+          className="peer flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white/95 text-slate-700 shadow-md transition hover:border-brand-border hover:bg-brand-soft hover:text-brand disabled:cursor-wait disabled:opacity-60 md:backdrop-blur"
         >
           {isLocating ? (
             <Loader2 className="h-4 w-4 animate-spin text-brand" />
@@ -180,7 +180,7 @@ export function SearchBar({
           <span
             id="locate-me-tooltip"
             role="tooltip"
-            className="pointer-events-none absolute right-0 top-full z-30 mt-1.5 translate-y-0.5 whitespace-nowrap rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-white opacity-0 shadow-lg transition duration-100 peer-hover:translate-y-0 peer-hover:opacity-100 peer-focus-visible:translate-y-0 peer-focus-visible:opacity-100 md:left-1/2 md:right-auto md:-translate-x-1/2"
+            className="pointer-events-none absolute right-0 top-full z-30 mt-1.5 translate-y-0.5 whitespace-nowrap rounded-lg bg-slate-900 px-2.5 py-1 text-[13px] font-medium text-white opacity-0 shadow-lg transition duration-100 peer-hover:translate-y-0 peer-hover:opacity-100 peer-focus-visible:translate-y-0 peer-focus-visible:opacity-100 sm:text-[11px] md:left-1/2 md:right-auto md:-translate-x-1/2"
           >
             {isLocating ? 'Locating…' : 'Show my location'}
           </span>
@@ -188,7 +188,7 @@ export function SearchBar({
       </div>
 
       {locateError && (
-        <div className="absolute left-0 top-full mt-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-800 shadow">
+        <div className="absolute left-0 top-full mt-1.5 origin-top animate-pop-down rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-sm text-amber-800 shadow sm:text-xs">
           {locateError}
         </div>
       )}

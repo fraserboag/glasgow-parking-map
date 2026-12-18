@@ -372,11 +372,11 @@ export function App() {
               aria-expanded={isSidebarOpen}
               aria-hidden={isSidebarOpen}
               tabIndex={isSidebarOpen ? -1 : 0}
-              className="pointer-events-auto flex h-10 shrink-0 items-center gap-2 rounded-xl border border-slate-200 bg-white/95 px-3 text-xs font-semibold text-slate-800 shadow-md transition hover:border-brand-border hover:bg-brand-soft hover:text-brand md:backdrop-blur"
+              className="pointer-events-auto flex h-10 shrink-0 items-center gap-2 rounded-xl border border-slate-200 bg-white/95 px-3 text-sm font-semibold text-slate-800 shadow-md transition hover:border-brand-border hover:bg-brand-soft hover:text-brand sm:text-xs md:backdrop-blur"
             >
               <Layers className="h-4 w-4 text-brand" />
               <span className="hidden sm:inline">Layers</span>
-              <span className="rounded-full bg-brand-soft px-1.5 py-0.5 text-[10px] font-bold text-brand">
+              <span className="rounded-full bg-brand-soft px-1.5 py-0.5 text-xs font-bold text-brand sm:text-[10px]">
                 {activeLayerCount}
               </span>
             </button>

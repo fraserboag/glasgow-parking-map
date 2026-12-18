@@ -3,7 +3,8 @@ import { PALETTE } from './palette';
 
 export const GLASGOW_CENTER: [number, number] = [-4.25879, 55.8627];
 export const GLASGOW_DEFAULT_ZOOM = 14.1;
-export const GLASGOW_MIN_ZOOM = 13;
+export const GLASGOW_MIN_ZOOM = 13.5;
+export const GLASGOW_MOBILE_MIN_ZOOM = 12;
 export const GLASGOW_MAX_ZOOM = 17;
 /**
  * Maximum pannable map bounds [[west, south], [east, north]] covering Greater Glasgow

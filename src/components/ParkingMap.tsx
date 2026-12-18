@@ -8,6 +8,7 @@ import {
   GLASGOW_MAX_BOUNDS,
   GLASGOW_MAX_ZOOM,
   GLASGOW_MIN_ZOOM,
+  GLASGOW_MOBILE_MIN_ZOOM,
   PARKING_LAYERS,
 } from '../config/layers';
 import {
@@ -18,6 +19,7 @@ import {
   EV_CAR_PARK_FILTER,
   EV_OR_DISABLED_CAR_PARK_FILTER,
   addParkingMapLayers,
+  applyResponsiveMapMarkerSizes,
   applyRoadFocusedBasemapStyle,
 } from '../config/mapStyles';
 import { extractFeatureCoordinates, normalizeFeature } from '../services/arcgisProvider';
@@ -87,6 +89,16 @@ export function ParkingMap({
   useEffect(() => {
     if (!containerRef.current || mapRef.current || webglError) return;
 
+    const mobileMediaQuery =
+      typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        ? window.matchMedia('(max-width: 767px)')
+        : null;
+    const isMobileViewport = () =>
+      mobileMediaQuery
+        ? mobileMediaQuery.matches
+        : typeof window !== 'undefined' && window.innerWidth < 768;
+    const getMinZoom = () => (isMobileViewport() ? GLASGOW_MOBILE_MIN_ZOOM : GLASGOW_MIN_ZOOM);
+
     let map: maplibregl.Map;
     try {
       map = new maplibregl.Map({
@@ -94,16 +106,26 @@ export function ParkingMap({
         style: CARTO_VOYAGER_STYLE,
         center: initialCenter ?? GLASGOW_CENTER,
         zoom: initialZoom ?? GLASGOW_DEFAULT_ZOOM,
-        minZoom: GLASGOW_MIN_ZOOM,
+        minZoom: getMinZoom(),
         maxZoom: GLASGOW_MAX_ZOOM,
         maxBounds: GLASGOW_MAX_BOUNDS,
         pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+        fadeDuration: 0,
         attributionControl: false,
       });
     } catch {
       setWebglError('Could not initialize the interactive WebGL map.');
       return;
     }
+
+    const handleMobileMediaChange = () => {
+      const mobile = isMobileViewport();
+      map.setMinZoom(mobile ? GLASGOW_MOBILE_MIN_ZOOM : GLASGOW_MIN_ZOOM);
+      if (isStyleReadyRef.current) {
+        applyResponsiveMapMarkerSizes(map, mobile);
+      }
+    };
+    mobileMediaQuery?.addEventListener('change', handleMobileMediaChange);
 
     const canvas = map.getCanvas();
     const handleContextLost = (e: Event) => {
@@ -115,7 +137,6 @@ export function ParkingMap({
     const uninstallTouchGestureLock = installExclusiveTouchZoomRotate(map);
 
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
-    map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
 
     map.on('moveend', () => {
       const center = map.getCenter();
@@ -124,7 +145,7 @@ export function ParkingMap({
 
     map.on('load', () => {
       applyRoadFocusedBasemapStyle(map);
-      addParkingMapLayers(map, showLandmarksRef.current);
+      addParkingMapLayers(map, showLandmarksRef.current, isMobileViewport());
 
       // Pointer cursor on hover via per-layer events (avoids queryRenderedFeatures on every mousemove)
       for (const { mapLayerId } of CLICK_PRIORITY_MAP_LAYERS) {
@@ -220,6 +241,7 @@ export function ParkingMap({
     mapRef.current = map;
 
     return () => {
+      mobileMediaQuery?.removeEventListener('change', handleMobileMediaChange);
       uninstallTouchGestureLock();
       canvas.removeEventListener('webglcontextlost', handleContextLost);
       isStyleReadyRef.current = false;
@@ -417,7 +439,7 @@ export function ParkingMap({
 
     const el = document.createElement('div');
     el.className =
-      'h-4 w-4 rounded-full border-2 border-white bg-[#E05363] shadow-lg ring-4 ring-[#E05363]/25';
+      'h-5 w-5 rounded-full border-2 border-white bg-[#E05363] shadow-lg ring-4 ring-[#E05363]/25 sm:h-4 sm:w-4';
 
     searchMarkerRef.current = new maplibregl.Marker({ element: el })
       .setLngLat(searchMarker)
@@ -432,7 +454,7 @@ export function ParkingMap({
     userMarkerRef.current?.remove();
     const el = document.createElement('div');
     el.className =
-      'h-4 w-4 rounded-full border-2 border-white bg-[#1987BD] shadow-lg ring-4 ring-[#1987BD]/30';
+      'h-5 w-5 rounded-full border-2 border-white bg-[#1987BD] shadow-lg ring-4 ring-[#1987BD]/30 sm:h-4 sm:w-4';
 
     userMarkerRef.current = new maplibregl.Marker({ element: el })
       .setLngLat([userLocation.lng, userLocation.lat])
@@ -444,10 +466,10 @@ export function ParkingMap({
       <div className="flex h-full w-full items-center justify-center bg-slate-100 p-6">
         <div className="max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-lg">
           <AlertTriangle className="mx-auto h-8 w-8 text-amber-500" />
-          <h2 className="mt-3 text-base font-bold text-slate-900">
+          <h2 className="mt-3 text-lg font-bold text-slate-900 sm:text-base">
             Interactive Map Unavailable
           </h2>
-          <p className="mt-1.5 text-sm text-slate-600">{webglError}</p>
+          <p className="mt-1.5 text-base text-slate-600 sm:text-sm">{webglError}</p>
         </div>
       </div>
     );

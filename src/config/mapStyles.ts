@@ -1,7 +1,7 @@
 import type maplibregl from 'maplibre-gl';
 import type { FeatureCollection } from 'geojson';
 import { GLASGOW_LANDMARKS_GEOJSON } from './landmarks';
-import { GLASGOW_MAX_ZOOM, GLASGOW_MIN_ZOOM } from './layers';
+import { GLASGOW_MAX_ZOOM, GLASGOW_MIN_ZOOM, GLASGOW_MOBILE_MIN_ZOOM } from './layers';
 import { PALETTE } from './palette';
 import type { LayerId } from '../types/parking';
 
@@ -15,7 +15,7 @@ const OTHER_PARKING_LAYER_IDS = [
   'ev-chargers',
 ];
 
-const OTHER_PARKING_DOT_RADIUS: maplibregl.ExpressionSpecification = [
+const OTHER_PARKING_DOT_RADIUS_DESKTOP: maplibregl.ExpressionSpecification = [
   'interpolate',
   ['linear'],
   ['zoom'],
@@ -25,6 +25,23 @@ const OTHER_PARKING_DOT_RADIUS: maplibregl.ExpressionSpecification = [
   2,
   13.5,
   3.25,
+  15,
+  6,
+  17,
+  8,
+];
+
+// Slightly larger on mobile when zoomed out; close zoom levels (z15+) stay identical to desktop
+const OTHER_PARKING_DOT_RADIUS_MOBILE: maplibregl.ExpressionSpecification = [
+  'interpolate',
+  ['linear'],
+  ['zoom'],
+  10,
+  2.2,
+  12,
+  3,
+  13.5,
+  4.25,
   15,
   6,
   17,
@@ -74,8 +91,8 @@ const OTHER_PARKING_CLUSTER_OPTIONS = {
 const UNCLUSTERED_POINT_FILTER: maplibregl.ExpressionSpecification = ['!', ['has', 'point_count']];
 const CLUSTER_POINT_FILTER: maplibregl.ExpressionSpecification = ['has', 'point_count'];
 
-// Cap cluster bubbles at the "P" car park pin size (~10.6–11.5px outer radius at z13–14)
-const OTHER_PARKING_CLUSTER_CIRCLE_RADIUS: maplibregl.ExpressionSpecification = [
+// Cap cluster bubbles at the "P" car park pin size (~10.6–11.5px outer radius at z13–14 on desktop)
+const OTHER_PARKING_CLUSTER_CIRCLE_RADIUS_DESKTOP: maplibregl.ExpressionSpecification = [
   'step',
   ['get', 'point_count'],
   7.5,
@@ -85,7 +102,33 @@ const OTHER_PARKING_CLUSTER_CIRCLE_RADIUS: maplibregl.ExpressionSpecification = 
   9.5,
 ];
 
-const CAR_PARK_ICON_SIZE: maplibregl.ExpressionSpecification = [
+const OTHER_PARKING_CLUSTER_CIRCLE_RADIUS_MOBILE: maplibregl.ExpressionSpecification = [
+  'step',
+  ['get', 'point_count'],
+  9,
+  10,
+  10,
+  50,
+  11,
+];
+
+const OTHER_PARKING_CLUSTER_TEXT_SIZE_DESKTOP: maplibregl.ExpressionSpecification = [
+  'step',
+  ['get', 'point_count'],
+  9.5,
+  100,
+  9,
+];
+
+const OTHER_PARKING_CLUSTER_TEXT_SIZE_MOBILE: maplibregl.ExpressionSpecification = [
+  'step',
+  ['get', 'point_count'],
+  11,
+  100,
+  10,
+];
+
+const CAR_PARK_ICON_SIZE_DESKTOP: maplibregl.ExpressionSpecification = [
   'interpolate',
   ['linear'],
   ['zoom'],
@@ -94,6 +137,122 @@ const CAR_PARK_ICON_SIZE: maplibregl.ExpressionSpecification = [
   GLASGOW_MAX_ZOOM,
   1.12,
 ];
+
+const CAR_PARK_ICON_SIZE_MOBILE: maplibregl.ExpressionSpecification = [
+  'interpolate',
+  ['linear'],
+  ['zoom'],
+  GLASGOW_MOBILE_MIN_ZOOM,
+  0.82,
+  GLASGOW_MIN_ZOOM,
+  0.86,
+  GLASGOW_MAX_ZOOM,
+  1.28,
+];
+
+const LANDMARK_DOT_RADIUS_DESKTOP: maplibregl.ExpressionSpecification = [
+  'interpolate',
+  ['linear'],
+  ['zoom'],
+  11,
+  3,
+  15,
+  4.5,
+];
+
+const LANDMARK_DOT_RADIUS_MOBILE: maplibregl.ExpressionSpecification = [
+  'interpolate',
+  ['linear'],
+  ['zoom'],
+  11,
+  3.75,
+  15,
+  5.25,
+];
+
+const LANDMARK_LABEL_SIZE_DESKTOP: maplibregl.ExpressionSpecification = [
+  'interpolate',
+  ['linear'],
+  ['zoom'],
+  11,
+  10,
+  14,
+  11.5,
+  16,
+  12.5,
+];
+
+const LANDMARK_LABEL_SIZE_MOBILE: maplibregl.ExpressionSpecification = [
+  'interpolate',
+  ['linear'],
+  ['zoom'],
+  11,
+  11.5,
+  14,
+  13,
+  16,
+  14,
+];
+
+const SELECTED_HIGHLIGHT_RADIUS_DESKTOP: maplibregl.ExpressionSpecification = [
+  'interpolate',
+  ['linear'],
+  ['zoom'],
+  13,
+  ['match', ['get', 'layerId'], OTHER_PARKING_LAYER_IDS, 6.2, 14],
+  13.5,
+  ['match', ['get', 'layerId'], OTHER_PARKING_LAYER_IDS, 7, 14.8],
+  15,
+  ['match', ['get', 'layerId'], OTHER_PARKING_LAYER_IDS, 9.5, 17],
+  17,
+  ['match', ['get', 'layerId'], OTHER_PARKING_LAYER_IDS, 12, 20],
+];
+
+const SELECTED_HIGHLIGHT_RADIUS_MOBILE: maplibregl.ExpressionSpecification = [
+  'interpolate',
+  ['linear'],
+  ['zoom'],
+  12,
+  ['match', ['get', 'layerId'], OTHER_PARKING_LAYER_IDS, 6.5, 16],
+  13.5,
+  ['match', ['get', 'layerId'], OTHER_PARKING_LAYER_IDS, 7.8, 16.6],
+  15,
+  ['match', ['get', 'layerId'], OTHER_PARKING_LAYER_IDS, 9.5, 19],
+  17,
+  ['match', ['get', 'layerId'], OTHER_PARKING_LAYER_IDS, 12, 22.2],
+];
+
+function getOtherParkingDotRadius(isMobile: boolean): maplibregl.ExpressionSpecification {
+  return isMobile ? OTHER_PARKING_DOT_RADIUS_MOBILE : OTHER_PARKING_DOT_RADIUS_DESKTOP;
+}
+
+function getOtherParkingClusterRadius(isMobile: boolean): maplibregl.ExpressionSpecification {
+  return isMobile
+    ? OTHER_PARKING_CLUSTER_CIRCLE_RADIUS_MOBILE
+    : OTHER_PARKING_CLUSTER_CIRCLE_RADIUS_DESKTOP;
+}
+
+function getOtherParkingClusterTextSize(isMobile: boolean): maplibregl.ExpressionSpecification {
+  return isMobile
+    ? OTHER_PARKING_CLUSTER_TEXT_SIZE_MOBILE
+    : OTHER_PARKING_CLUSTER_TEXT_SIZE_DESKTOP;
+}
+
+function getCarParkIconSize(isMobile: boolean): maplibregl.ExpressionSpecification {
+  return isMobile ? CAR_PARK_ICON_SIZE_MOBILE : CAR_PARK_ICON_SIZE_DESKTOP;
+}
+
+function getLandmarkDotRadius(isMobile: boolean): maplibregl.ExpressionSpecification {
+  return isMobile ? LANDMARK_DOT_RADIUS_MOBILE : LANDMARK_DOT_RADIUS_DESKTOP;
+}
+
+function getLandmarkLabelSize(isMobile: boolean): maplibregl.ExpressionSpecification {
+  return isMobile ? LANDMARK_LABEL_SIZE_MOBILE : LANDMARK_LABEL_SIZE_DESKTOP;
+}
+
+function getSelectedHighlightRadius(isMobile: boolean): maplibregl.ExpressionSpecification {
+  return isMobile ? SELECTED_HIGHLIGHT_RADIUS_MOBILE : SELECTED_HIGHLIGHT_RADIUS_DESKTOP;
+}
 
 export const CLICK_PRIORITY_MAP_LAYERS: Array<{
   mapLayerId: string;
@@ -344,6 +503,7 @@ function addOtherParkingClusterLayers(
   sourceId: string,
   circleColor: string | maplibregl.ExpressionSpecification,
   textColor: string | maplibregl.ExpressionSpecification = '#ffffff',
+  isMobile = false,
 ): void {
   map.addLayer({
     id: `layer-${layerId}-cluster`,
@@ -351,7 +511,7 @@ function addOtherParkingClusterLayers(
     source: sourceId,
     filter: CLUSTER_POINT_FILTER,
     paint: {
-      'circle-radius': OTHER_PARKING_CLUSTER_CIRCLE_RADIUS,
+      'circle-radius': getOtherParkingClusterRadius(isMobile),
       'circle-color': circleColor,
       'circle-opacity': 0.94,
       'circle-stroke-color': '#ffffff',
@@ -367,7 +527,7 @@ function addOtherParkingClusterLayers(
     layout: {
       'text-field': ['get', 'point_count_abbreviated'],
       'text-font': ['Open Sans Bold', 'Arial Unicode MS Bold'],
-      'text-size': ['step', ['get', 'point_count'], 9.5, 100, 9],
+      'text-size': getOtherParkingClusterTextSize(isMobile),
       'text-allow-overlap': true,
       'text-ignore-placement': true,
     },
@@ -715,7 +875,13 @@ export function applyRoadFocusedBasemapStyle(map: maplibregl.Map): void {
 /**
  * Registers all GeoJSON sources, canvas icons, and MapLibre style layers in z-order.
  */
-export function addParkingMapLayers(map: maplibregl.Map, showLandmarks: boolean): void {
+export function addParkingMapLayers(
+  map: maplibregl.Map,
+  showLandmarks: boolean,
+  isMobile = false,
+): void {
+  const otherParkingDotRadius = getOtherParkingDotRadius(isMobile);
+  const carParkIconSize = getCarParkIconSize(isMobile);
   // 1. LEZ Polygon (bottom)
   map.addSource('src-lez-zone', { type: 'geojson', data: EMPTY_FC });
   map.addLayer({
@@ -752,7 +918,7 @@ export function addParkingMapLayers(map: maplibregl.Map, showLandmarks: boolean)
       visibility: initialLandmarkVisibility,
     },
     paint: {
-      'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 3, 15, 4.5],
+      'circle-radius': getLandmarkDotRadius(isMobile),
       'circle-color': '#334155',
       'circle-stroke-color': '#ffffff',
       'circle-stroke-width': 1.5,
@@ -767,7 +933,7 @@ export function addParkingMapLayers(map: maplibregl.Map, showLandmarks: boolean)
       visibility: initialLandmarkVisibility,
       'text-field': ['get', 'name'],
       'text-font': ['Open Sans Bold', 'Arial Unicode MS Bold'],
-      'text-size': ['interpolate', ['linear'], ['zoom'], 11, 10, 14, 11.5, 16, 12.5],
+      'text-size': getLandmarkLabelSize(isMobile),
       'text-variable-anchor': ['top', 'bottom', 'left', 'right'],
       'text-radial-offset': 0.65,
       'text-max-width': 11,
@@ -793,7 +959,7 @@ export function addParkingMapLayers(map: maplibregl.Map, showLandmarks: boolean)
     source: 'src-parking-meters',
     filter: UNCLUSTERED_POINT_FILTER,
     paint: {
-      'circle-radius': OTHER_PARKING_DOT_RADIUS,
+      'circle-radius': otherParkingDotRadius,
       'circle-color': PALETTE.parkingMeter,
       'circle-opacity': OTHER_PARKING_DOT_OPACITY,
       'circle-stroke-color': OTHER_PARKING_DOT_STROKE_COLOR,
@@ -807,6 +973,7 @@ export function addParkingMapLayers(map: maplibregl.Map, showLandmarks: boolean)
     'src-parking-meters',
     PALETTE.parkingMeter,
     PALETTE.parkingMeterInk,
+    isMobile,
   );
 
   // 5. Park & Ride Sites (composite pin so overlapping sites stack cleanly)
@@ -823,7 +990,7 @@ export function addParkingMapLayers(map: maplibregl.Map, showLandmarks: boolean)
       source: 'src-park-and-ride',
       layout: {
         'icon-image': 'park-and-ride-pin-icon',
-        'icon-size': CAR_PARK_ICON_SIZE,
+        'icon-size': carParkIconSize,
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
       },
@@ -867,7 +1034,7 @@ export function addParkingMapLayers(map: maplibregl.Map, showLandmarks: boolean)
     maxzoom: OTHER_PARKING_ICON_MINZOOM,
     filter: UNCLUSTERED_POINT_FILTER,
     paint: {
-      'circle-radius': OTHER_PARKING_DOT_RADIUS,
+      'circle-radius': otherParkingDotRadius,
       'circle-color': [
         'case',
         ['==', ['get', 'isOperational'], false],
@@ -940,6 +1107,7 @@ export function addParkingMapLayers(map: maplibregl.Map, showLandmarks: boolean)
       PALETTE.evOfflineInk,
       '#ffffff',
     ],
+    isMobile,
   );
 
   // 7. Blue Badge Bays (Official Council City Centre + Community OpenStreetMap: dots below z15, crisp composite wheelchair pin at z15+)
@@ -960,7 +1128,7 @@ export function addParkingMapLayers(map: maplibregl.Map, showLandmarks: boolean)
     maxzoom: OTHER_PARKING_ICON_MINZOOM,
     filter: UNCLUSTERED_POINT_FILTER,
     paint: {
-      'circle-radius': OTHER_PARKING_DOT_RADIUS,
+      'circle-radius': otherParkingDotRadius,
       'circle-color': PALETTE.disabledBay,
       'circle-opacity': OTHER_PARKING_DOT_OPACITY,
       'circle-stroke-color': OTHER_PARKING_DOT_STROKE_COLOR,
@@ -983,7 +1151,14 @@ export function addParkingMapLayers(map: maplibregl.Map, showLandmarks: boolean)
       },
     });
   }
-  addOtherParkingClusterLayers(map, 'disabled-bays', 'src-disabled-bays', PALETTE.disabledBay);
+  addOtherParkingClusterLayers(
+    map,
+    'disabled-bays',
+    'src-disabled-bays',
+    PALETTE.disabledBay,
+    '#ffffff',
+    isMobile,
+  );
 
   // 8. Private & Other Car Parks (composite pin sharing traditional deep heritage blue)
   const privateCarParkPin = createParkingPinImageData(PALETTE.carPark);
@@ -999,7 +1174,7 @@ export function addParkingMapLayers(map: maplibregl.Map, showLandmarks: boolean)
       source: 'src-private-car-parks',
       layout: {
         'icon-image': 'private-car-park-pin-icon',
-        'icon-size': CAR_PARK_ICON_SIZE,
+        'icon-size': carParkIconSize,
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
       },
@@ -1020,7 +1195,7 @@ export function addParkingMapLayers(map: maplibregl.Map, showLandmarks: boolean)
       source: 'src-council-car-parks',
       layout: {
         'icon-image': 'council-car-park-pin-icon',
-        'icon-size': CAR_PARK_ICON_SIZE,
+        'icon-size': carParkIconSize,
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
       },
@@ -1034,19 +1209,7 @@ export function addParkingMapLayers(map: maplibregl.Map, showLandmarks: boolean)
     type: 'circle',
     source: 'src-selected-highlight',
     paint: {
-      'circle-radius': [
-        'interpolate',
-        ['linear'],
-        ['zoom'],
-        13,
-        ['match', ['get', 'layerId'], OTHER_PARKING_LAYER_IDS, 6.2, 14],
-        13.5,
-        ['match', ['get', 'layerId'], OTHER_PARKING_LAYER_IDS, 7, 14.8],
-        15,
-        ['match', ['get', 'layerId'], OTHER_PARKING_LAYER_IDS, 9.5, 17],
-        17,
-        ['match', ['get', 'layerId'], OTHER_PARKING_LAYER_IDS, 12, 20],
-      ],
+      'circle-radius': getSelectedHighlightRadius(isMobile),
       'circle-color': [
         'match',
         ['get', 'layerId'],
@@ -1076,4 +1239,56 @@ export function addParkingMapLayers(map: maplibregl.Map, showLandmarks: boolean)
       'circle-stroke-width': ['match', ['get', 'layerId'], OTHER_PARKING_LAYER_IDS, 2, 2.5],
     },
   });
+}
+
+/**
+ * Updates map marker and label sizes when switching between mobile and desktop viewports.
+ */
+export function applyResponsiveMapMarkerSizes(map: maplibregl.Map, isMobile: boolean): void {
+  const carParkIconSize = getCarParkIconSize(isMobile);
+  for (const id of [
+    'layer-council-car-parks-pin',
+    'layer-private-car-parks-pin',
+    'layer-park-and-ride-pin',
+  ]) {
+    if (map.getLayer(id)) {
+      map.setLayoutProperty(id, 'icon-size', carParkIconSize);
+    }
+  }
+
+  const otherParkingDotRadius = getOtherParkingDotRadius(isMobile);
+  const otherParkingClusterRadius = getOtherParkingClusterRadius(isMobile);
+  const otherParkingClusterTextSize = getOtherParkingClusterTextSize(isMobile);
+  for (const layerId of OTHER_PARKING_LAYER_IDS) {
+    const circleId = `layer-${layerId}-circle`;
+    if (map.getLayer(circleId)) {
+      map.setPaintProperty(circleId, 'circle-radius', otherParkingDotRadius);
+    }
+    const clusterId = `layer-${layerId}-cluster`;
+    if (map.getLayer(clusterId)) {
+      map.setPaintProperty(clusterId, 'circle-radius', otherParkingClusterRadius);
+    }
+    const clusterCountId = `layer-${layerId}-cluster-count`;
+    if (map.getLayer(clusterCountId)) {
+      map.setLayoutProperty(clusterCountId, 'text-size', otherParkingClusterTextSize);
+    }
+  }
+
+  if (map.getLayer('layer-city-landmarks-dot')) {
+    map.setPaintProperty('layer-city-landmarks-dot', 'circle-radius', getLandmarkDotRadius(isMobile));
+  }
+  if (map.getLayer('layer-city-landmarks-label')) {
+    map.setLayoutProperty(
+      'layer-city-landmarks-label',
+      'text-size',
+      getLandmarkLabelSize(isMobile),
+    );
+  }
+  if (map.getLayer('layer-selected-highlight')) {
+    map.setPaintProperty(
+      'layer-selected-highlight',
+      'circle-radius',
+      getSelectedHighlightRadius(isMobile),
+    );
+  }
 }

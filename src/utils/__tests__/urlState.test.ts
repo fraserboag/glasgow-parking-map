@@ -59,8 +59,9 @@ describe('urlState share helpers', () => {
     expect(parseUrlState('?layers=council-car-parks').landmarks).toBeUndefined();
   });
 
-  it('accepts zoom values within [13, 17] and ignores out-of-range zooms', () => {
-    expect(parseUrlState('?z=12.9').zoom).toBeUndefined();
+  it('accepts zoom values within [12, 17] and ignores out-of-range zooms', () => {
+    expect(parseUrlState('?z=11.9').zoom).toBeUndefined();
+    expect(parseUrlState('?z=12').zoom).toBe(12);
     expect(parseUrlState('?z=13').zoom).toBe(13);
     expect(parseUrlState('?z=17').zoom).toBe(17);
     expect(parseUrlState('?z=17.1').zoom).toBeUndefined();
