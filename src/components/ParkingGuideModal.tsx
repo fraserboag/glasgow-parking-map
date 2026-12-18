@@ -87,12 +87,12 @@ const FAQ_ITEMS = [
   {
     question: 'Does the Glasgow Parking Map show Blue Badge parking bays?',
     answer:
-      'Yes. Toggle the Blue Badge Parking layer in the sidebar to view individual Blue Badge bays across Glasgow alongside car parks showing Blue Badge bay counts.',
+      'Yes. Toggle the All Blue Badge Parking layer in the sidebar to view individual Blue Badge bays across Glasgow and highlight car parks with Blue Badge spaces.',
   },
   {
-    question: 'Are Park & Ride sites and EV charging bays included?',
+    question: 'Are Park & Ride sites and EV chargers included?',
     answer:
-      'Yes. Toggle the Park & Ride and EV Charging Stations layers in the sidebar to view Glasgow Subway and rail Park & Ride sites, public EV chargers, and car parks with EV charging bays.',
+      'Yes. Toggle the Park & Ride and EV Charging Stations layers in the sidebar to view Glasgow Subway and rail Park & Ride sites, public EV chargers colour-coded by speed, and car parks with EV bays.',
   },
   {
     question: 'Where does the Glasgow Parking Map data come from?',
@@ -145,7 +145,7 @@ export function ParkingGuideModal({
                 Glasgow Parking Guide &amp; FAQ
               </h2>
               <p className="text-sm text-slate-500">
-                Car parks, parking meters, LEZ boundary &amp; Park &amp; Ride
+                Car parks, parking meters, Blue Badge, EV chargers &amp; LEZ
               </p>
             </div>
           </div>
@@ -163,8 +163,8 @@ export function ParkingGuideModal({
           <section>
             <p className="leading-relaxed text-slate-600">
               Explore Glasgow City Council car parks, city centre multi-storey car parks, over 900
-              pay &amp; display meters, Subway &amp; rail Park &amp; Ride sites, and the Glasgow Low
-              Emission Zone (LEZ) boundary.
+              pay &amp; display meters, Blue Badge bays, public EV chargers, Subway &amp; rail Park
+              &amp; Ride sites, and the Glasgow Low Emission Zone (LEZ) boundary.
             </p>
           </section>
 
