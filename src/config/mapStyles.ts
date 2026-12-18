@@ -378,6 +378,341 @@ function addOtherParkingClusterLayers(
 }
 
 /**
+ * Transforms Carto Voyager's warm building-heavy basemap into a crisp, road-first
+ * parking map skin:
+ * - Moves buildings beneath the road network, flattens the 2.5D extrusion, and softens
+ *   their contrast so roads become the primary visual structure rather than negative space.
+ * - Adds visible casings and clear hierarchy to minor, secondary, primary, and trunk/motorway
+ *   roads starting at z13 so streets remain legible at zoomed-out city views.
+ * - Lowers street-name minzooms (secondary from z15→z13, primary from z14→z12, minor from
+ *   z16→z14) and sharpens label contrast so road names are readable without zooming all the way in.
+ */
+export function applyRoadFocusedBasemapStyle(map: maplibregl.Map): void {
+  const setPaint = (layerId: string, prop: string, value: unknown) => {
+    if (map.getLayer(layerId)) {
+      map.setPaintProperty(layerId, prop, value);
+    }
+  };
+  const setLayout = (layerId: string, prop: string, value: unknown) => {
+    if (map.getLayer(layerId)) {
+      map.setLayoutProperty(layerId, prop, value);
+    }
+  };
+  const setZoomRange = (layerId: string, minzoom: number, maxzoom = 24) => {
+    if (map.getLayer(layerId)) {
+      map.setLayerZoomRange(layerId, minzoom, maxzoom);
+    }
+  };
+
+  // 1. Calm, neutral ground & subdued landcover so white/tinted roads pop as positive figure
+  setPaint('background', 'background-color', '#eef1f4');
+  setPaint('landuse_residential', 'fill-color', '#e7ebf0');
+  setPaint('landuse_residential', 'fill-opacity', 0.45);
+  for (const parkId of ['landcover', 'park_national_park', 'park_nature_reserve', 'landuse']) {
+    setPaint(parkId, 'fill-color', '#dcead6');
+  }
+  setPaint('water', 'fill-color', '#bdd6e2');
+  setPaint('water_shadow', 'fill-color', '#cde1ea');
+
+  // 2. Recede buildings beneath roads and remove Voyager's 2.5D extruded top layer
+  if (map.getLayer('building') && map.getLayer('tunnel_service_case')) {
+    map.moveLayer('building', 'tunnel_service_case');
+  }
+  setPaint('building', 'fill-color', '#e2e6ec');
+  setPaint('building', 'fill-opacity', 0.6);
+  setLayout('building-top', 'visibility', 'none');
+
+  // 3. Accentuate road network with crisp casings & clear hierarchy from z13–z17
+  const minorCaseWidth: maplibregl.ExpressionSpecification = [
+    'interpolate',
+    ['linear'],
+    ['zoom'],
+    12,
+    1.2,
+    13,
+    2.6,
+    14,
+    4.2,
+    15,
+    6.2,
+    16,
+    9,
+    17,
+    13,
+  ];
+  const minorFillWidth: maplibregl.ExpressionSpecification = [
+    'interpolate',
+    ['linear'],
+    ['zoom'],
+    12,
+    0.5,
+    13,
+    1.3,
+    14,
+    2.6,
+    15,
+    4.4,
+    16,
+    6.8,
+    17,
+    10.4,
+  ];
+  const secCaseWidth: maplibregl.ExpressionSpecification = [
+    'interpolate',
+    ['linear'],
+    ['zoom'],
+    12,
+    2.5,
+    13,
+    4.8,
+    14,
+    6.8,
+    15,
+    9,
+    16,
+    11.8,
+    17,
+    15.5,
+  ];
+  const secFillWidth: maplibregl.ExpressionSpecification = [
+    'interpolate',
+    ['linear'],
+    ['zoom'],
+    12,
+    1.5,
+    13,
+    3.0,
+    14,
+    4.8,
+    15,
+    6.8,
+    16,
+    9.2,
+    17,
+    12.5,
+  ];
+  const priCaseWidth: maplibregl.ExpressionSpecification = [
+    'interpolate',
+    ['linear'],
+    ['zoom'],
+    12,
+    3.5,
+    13,
+    5.8,
+    14,
+    8,
+    15,
+    10.4,
+    16,
+    13.2,
+    17,
+    17,
+  ];
+  const priFillWidth: maplibregl.ExpressionSpecification = [
+    'interpolate',
+    ['linear'],
+    ['zoom'],
+    12,
+    2,
+    13,
+    3.8,
+    14,
+    5.8,
+    15,
+    8,
+    16,
+    10.6,
+    17,
+    14,
+  ];
+  const majorCaseWidth: maplibregl.ExpressionSpecification = [
+    'interpolate',
+    ['linear'],
+    ['zoom'],
+    12,
+    4.5,
+    13,
+    6.8,
+    14,
+    9.2,
+    15,
+    11.6,
+    16,
+    14.8,
+    17,
+    19,
+  ];
+  const majorFillWidth: maplibregl.ExpressionSpecification = [
+    'interpolate',
+    ['linear'],
+    ['zoom'],
+    12,
+    2.8,
+    13,
+    4.6,
+    14,
+    6.8,
+    15,
+    9,
+    16,
+    12,
+    17,
+    16,
+  ];
+
+  // Minor & service roads (Voyager left minor_case white below z16 and hid minor_fill until z15)
+  for (const id of ['road_minor_case', 'bridge_minor_case']) {
+    setPaint(id, 'line-color', '#b6c0ce');
+    setPaint(id, 'line-width', minorCaseWidth);
+  }
+  for (const id of ['road_minor_fill', 'bridge_minor_fill']) {
+    setZoomRange(id, 13);
+    setPaint(id, 'line-color', '#ffffff');
+    setPaint(id, 'line-width', minorFillWidth);
+  }
+  for (const id of ['road_service_case', 'bridge_service_case']) {
+    setPaint(id, 'line-color', '#c4cdd8');
+  }
+  for (const id of ['road_service_fill', 'bridge_service_fill']) {
+    setPaint(id, 'line-color', '#ffffff');
+  }
+
+  // Secondary & tertiary roads
+  for (const id of ['road_sec_case_noramp', 'bridge_sec_case']) {
+    setPaint(id, 'line-color', '#c9ae72');
+    setPaint(id, 'line-width', secCaseWidth);
+  }
+  for (const id of ['road_sec_fill_noramp', 'bridge_sec_fill']) {
+    setPaint(id, 'line-color', '#fff8d8');
+    setPaint(id, 'line-width', secFillWidth);
+  }
+
+  // Primary roads & ramps
+  for (const id of ['road_pri_case_noramp', 'bridge_pri_case']) {
+    setPaint(id, 'line-color', '#d19a3e');
+    setPaint(id, 'line-width', priCaseWidth);
+  }
+  for (const id of ['road_pri_fill_noramp', 'bridge_pri_fill']) {
+    setPaint(id, 'line-color', '#fde79c');
+    setPaint(id, 'line-width', priFillWidth);
+  }
+  setPaint('road_pri_case_ramp', 'line-color', '#d19a3e');
+  setPaint('road_pri_fill_ramp', 'line-color', '#fde79c');
+
+  // Trunk & motorways (e.g. M8, Clydeside Expressway)
+  for (const id of [
+    'road_trunk_case_noramp',
+    'road_mot_case_noramp',
+    'bridge_trunk_case',
+    'bridge_mot_case',
+  ]) {
+    setPaint(id, 'line-color', '#c98528');
+    setPaint(id, 'line-width', majorCaseWidth);
+  }
+  for (const id of [
+    'road_trunk_fill_noramp',
+    'road_mot_fill_noramp',
+    'bridge_trunk_fill',
+    'bridge_mot_fill',
+  ]) {
+    setPaint(id, 'line-color', '#fcd283');
+    setPaint(id, 'line-width', majorFillWidth);
+  }
+  for (const id of ['road_trunk_case_ramp', 'road_mot_case_ramp']) {
+    setPaint(id, 'line-color', '#c98528');
+  }
+  for (const id of ['road_trunk_fill_ramp', 'road_mot_fill_ramp']) {
+    setPaint(id, 'line-color', '#fcd283');
+  }
+
+  // Tunnels (muted versions of surface roads)
+  setPaint('tunnel_minor_case', 'line-color', '#c5ced9');
+  setZoomRange('tunnel_minor_fill', 13);
+  setPaint('tunnel_minor_fill', 'line-color', '#f3f5f8');
+  setPaint('tunnel_sec_case', 'line-color', '#d4be8e');
+  setPaint('tunnel_sec_fill', 'line-color', '#f8f2dc');
+  setPaint('tunnel_pri_case', 'line-color', '#d9ad64');
+  setPaint('tunnel_pri_fill', 'line-color', '#f8e9b8');
+  for (const id of ['tunnel_trunk_case', 'tunnel_mot_case']) {
+    setPaint(id, 'line-color', '#d6a056');
+  }
+  for (const id of ['tunnel_trunk_fill', 'tunnel_mot_fill']) {
+    setPaint(id, 'line-color', '#f7dda8');
+  }
+
+  // 4. Show street names earlier when zoomed out & sharpen contrast for quick scanning
+  setZoomRange('roadname_major', 12);
+  setPaint('roadname_major', 'text-color', '#334155');
+  setPaint('roadname_major', 'text-halo-color', 'rgba(255, 255, 255, 0.94)');
+  setPaint('roadname_major', 'text-halo-width', 1.6);
+  setLayout('roadname_major', 'text-size', [
+    'interpolate',
+    ['linear'],
+    ['zoom'],
+    13,
+    10.5,
+    15,
+    11.5,
+    17,
+    13,
+  ]);
+
+  setZoomRange('roadname_pri', 12);
+  setPaint('roadname_pri', 'text-color', '#334155');
+  setPaint('roadname_pri', 'text-halo-color', 'rgba(255, 255, 255, 0.94)');
+  setPaint('roadname_pri', 'text-halo-width', 1.6);
+  setLayout('roadname_pri', 'text-size', [
+    'interpolate',
+    ['linear'],
+    ['zoom'],
+    13,
+    10,
+    14.5,
+    11,
+    16,
+    12,
+    17,
+    12.5,
+  ]);
+
+  setZoomRange('roadname_sec', 13);
+  setPaint('roadname_sec', 'text-color', '#3f4c5e');
+  setPaint('roadname_sec', 'text-halo-color', 'rgba(255, 255, 255, 0.94)');
+  setPaint('roadname_sec', 'text-halo-width', 1.5);
+  setLayout('roadname_sec', 'text-size', [
+    'interpolate',
+    ['linear'],
+    ['zoom'],
+    13,
+    9.5,
+    14.5,
+    10.5,
+    16,
+    11.5,
+    17,
+    12.5,
+  ]);
+  setLayout('roadname_sec', 'symbol-spacing', 220);
+
+  setZoomRange('roadname_minor', 14);
+  setPaint('roadname_minor', 'text-color', '#475569');
+  setPaint('roadname_minor', 'text-halo-color', 'rgba(255, 255, 255, 0.94)');
+  setPaint('roadname_minor', 'text-halo-width', 1.5);
+  setLayout('roadname_minor', 'text-size', [
+    'interpolate',
+    ['linear'],
+    ['zoom'],
+    14,
+    9.5,
+    15.5,
+    10.5,
+    17,
+    12,
+  ]);
+  setLayout('roadname_minor', 'symbol-spacing', 220);
+}
+
+/**
  * Registers all GeoJSON sources, canvas icons, and MapLibre style layers in z-order.
  */
 export function addParkingMapLayers(map: maplibregl.Map, showLandmarks: boolean): void {

@@ -18,8 +18,10 @@ import {
   EV_CAR_PARK_FILTER,
   EV_OR_DISABLED_CAR_PARK_FILTER,
   addParkingMapLayers,
+  applyRoadFocusedBasemapStyle,
 } from '../config/mapStyles';
 import { extractFeatureCoordinates, normalizeFeature } from '../services/arcgisProvider';
+import { installExclusiveTouchZoomRotate } from '../utils/touchGestureLock';
 import type { LayerId, ParkingFeature } from '../types/parking';
 
 interface ParkingMapProps {
@@ -110,6 +112,8 @@ export function ParkingMap({
     };
     canvas.addEventListener('webglcontextlost', handleContextLost);
 
+    const uninstallTouchGestureLock = installExclusiveTouchZoomRotate(map);
+
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
     map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
 
@@ -119,6 +123,7 @@ export function ParkingMap({
     });
 
     map.on('load', () => {
+      applyRoadFocusedBasemapStyle(map);
       addParkingMapLayers(map, showLandmarksRef.current);
 
       // Pointer cursor on hover via per-layer events (avoids queryRenderedFeatures on every mousemove)
@@ -215,6 +220,7 @@ export function ParkingMap({
     mapRef.current = map;
 
     return () => {
+      uninstallTouchGestureLock();
       canvas.removeEventListener('webglcontextlost', handleContextLost);
       isStyleReadyRef.current = false;
       hoveredLayersRef.current.clear();
