@@ -35,19 +35,27 @@ export async function GET(request: Request): Promise<Response> {
   const slug = (url.searchParams.get('slug') ?? '').trim();
   const siteUrl = resolveSiteUrl();
 
-  let rendered;
-  if (route === 'about') {
-    rendered = await renderAboutPage(siteUrl);
-  } else if (route === 'guides') {
-    rendered = await renderGuidesIndexPage(siteUrl);
-  } else if (route === 'guide' && slug) {
-    rendered = await renderGuidePage(slug, siteUrl);
-  } else {
-    rendered = renderNotFoundPage(url.pathname, siteUrl);
-  }
+  try {
+    let rendered;
+    if (route === 'about') {
+      rendered = await renderAboutPage(siteUrl);
+    } else if (route === 'guides') {
+      rendered = await renderGuidesIndexPage(siteUrl);
+    } else if (route === 'guide' && slug) {
+      rendered = await renderGuidePage(slug, siteUrl);
+    } else {
+      rendered = renderNotFoundPage(url.pathname, siteUrl);
+    }
 
-  return new Response(rendered.html, {
-    status: rendered.status,
-    headers: rendered.status === 200 ? HTML_CACHE_HEADERS : NOT_FOUND_HEADERS,
-  });
+    return new Response(rendered.html, {
+      status: rendered.status,
+      headers: rendered.status === 200 ? HTML_CACHE_HEADERS : NOT_FOUND_HEADERS,
+    });
+  } catch (err) {
+    console.error('SSR render error:', err);
+    return new Response('Internal Server Error', {
+      status: 500,
+      headers: NOT_FOUND_HEADERS,
+    });
+  }
 }
