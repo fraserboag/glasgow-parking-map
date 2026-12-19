@@ -17,10 +17,10 @@ import { PALETTE } from '../config/palette';
 import type { EvPowerTier, ParkingFeature } from '../types/parking';
 
 const POWER_TIER_LABELS: Record<EvPowerTier, string> = {
-  'ultra-rapid': 'Ultra-Rapid',
-  rapid: 'Rapid',
-  fast: 'Fast',
-  slow: 'Slow',
+  'ultra-rapid': 'Ultra-Rapid Charger',
+  rapid: 'Rapid Charger',
+  fast: 'Fast Charger',
+  slow: 'Slow Charger',
   unknown: 'EV Charger',
 };
 
@@ -91,6 +91,32 @@ function DetailRow({ label, value }: { label: string; value: string | number | n
     <div className="grid grid-cols-[7.5rem_1fr] items-start gap-x-3 py-1.5 text-sm">
       <span className="text-slate-500">{label}</span>
       <span className="min-w-0 break-words font-medium text-slate-900">{value}</span>
+    </div>
+  );
+}
+
+function DetailLinkRow({
+  label = 'More Info',
+  href,
+  linkText,
+}: {
+  label?: string;
+  href: string | null | undefined;
+  linkText: string;
+}) {
+  if (!href) return null;
+  return (
+    <div className="grid grid-cols-[7.5rem_1fr] items-start gap-x-3 py-1.5 text-sm">
+      <span className="text-slate-500">{label}</span>
+      <a
+        href={href}
+        target="_blank"
+        rel="noreferrer"
+        className="inline-flex min-w-0 items-center gap-1 font-medium text-brand hover:underline"
+      >
+        <span className="break-words">{linkText}</span>
+        <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+      </a>
     </div>
   );
 }
@@ -179,30 +205,42 @@ export function FeatureDetailPanel({
     <div
       role="dialog"
       aria-label={feature.name}
-      className="absolute inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 max-h-[65vh] animate-card-in overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl ring-1 ring-slate-900/5 sm:left-auto sm:right-4 sm:bottom-4 sm:w-96 sm:max-w-[calc(100%-2rem)]"
+      className="absolute inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 flex max-h-[55dvh] animate-card-in flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl ring-1 ring-slate-900/5 sm:left-auto sm:right-4 sm:bottom-4 sm:max-h-[65vh] sm:w-96 sm:max-w-[calc(100%-2rem)]"
     >
       {/* Top accent bar */}
-      <div className="h-1.5 w-full" style={{ backgroundColor: accentColor }} />
+      <div className="h-1.5 w-full shrink-0" style={{ backgroundColor: accentColor }} />
 
-      <div className="relative p-4">
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close details"
-          className="absolute top-3 right-3 cursor-pointer rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
-        >
-          <X className="h-4 w-4" />
-        </button>
-
+      <div className="overflow-y-auto overscroll-contain p-4">
         {/* Header */}
         <div>
-          <div className="pr-8">
+          <div className="flex items-center justify-between gap-2">
             <span
-              className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide"
+              className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide"
               style={{ backgroundColor: accentColor, color: badgeTextColor }}
             >
-              {layer?.shortName ?? 'Parking'}
+              {feature.kind === 'ev_charger' ? (
+                <span>
+                  {POWER_TIER_LABELS[feature.powerTier]}
+                  {feature.maxPowerKw !== null && (
+                    <>
+                      {' '}
+                      (Up to {feature.maxPowerKw}
+                      <span className="normal-case">kW</span>)
+                    </>
+                  )}
+                </span>
+              ) : (
+                (layer?.shortName ?? 'Parking')
+              )}
             </span>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close details"
+              className="-mr-1 -my-0.5 cursor-pointer rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+            >
+              <X className="h-4 w-4" />
+            </button>
           </div>
           <h2 className="mt-1.5 text-lg font-bold leading-snug text-slate-900">
             {feature.name}
@@ -219,77 +257,80 @@ export function FeatureDetailPanel({
         <div className="mt-3">
           {feature.kind === 'car_park' && (
             <>
-              <div className="mb-3 grid grid-cols-3 gap-2">
-                <div
-                  className="rounded-xl bg-slate-50 p-2 text-center"
-                  title={feature.totalCapacity === null ? 'Total spaces unknown' : undefined}
-                >
-                  <Car className="mx-auto h-4 w-4" style={{ color: PALETTE.carPark }} />
+              {(feature.totalCapacity !== null ||
+                feature.disabledSpaces !== null ||
+                feature.evSpaces !== null) && (
+                <div className="mb-3 grid grid-cols-3 gap-2">
                   <div
-                    className={`mt-0.5 text-base font-bold ${
-                      feature.totalCapacity !== null ? 'text-slate-900' : 'text-slate-400'
-                    }`}
-                    aria-label={feature.totalCapacity === null ? 'Unknown' : undefined}
+                    className="rounded-xl bg-slate-50 px-2 py-1.5 text-center"
+                    title={feature.totalCapacity === null ? 'Total spaces unknown' : undefined}
                   >
-                    {feature.totalCapacity !== null
-                      ? feature.totalCapacity.toLocaleString()
-                      : '?'}
+                    <div className="flex items-center justify-center gap-1.5">
+                      <Car className="h-4 w-4 shrink-0" style={{ color: PALETTE.carPark }} />
+                      <span
+                        className={`text-base font-bold leading-tight ${
+                          feature.totalCapacity !== null ? 'text-slate-900' : 'text-slate-400'
+                        }`}
+                        aria-label={feature.totalCapacity === null ? 'Unknown' : undefined}
+                      >
+                        {feature.totalCapacity !== null
+                          ? feature.totalCapacity.toLocaleString()
+                          : '?'}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 text-xs text-slate-500">Total</div>
                   </div>
-                  <div className="text-xs text-slate-500">Total</div>
-                </div>
-                <div
-                  className="rounded-xl bg-slate-50 p-2 text-center"
-                  title={feature.disabledSpaces === null ? 'Blue Badge bays unknown' : undefined}
-                >
-                  <WheelchairIcon className="mx-auto h-4 w-4" style={{ color: PALETTE.disabledBay }} />
                   <div
-                    className={`mt-0.5 text-base font-bold ${
-                      feature.disabledSpaces !== null ? 'text-slate-900' : 'text-slate-400'
-                    }`}
-                    aria-label={feature.disabledSpaces === null ? 'Unknown' : undefined}
+                    className="rounded-xl bg-slate-50 px-2 py-1.5 text-center"
+                    title={feature.disabledSpaces === null ? 'Blue Badge bays unknown' : undefined}
                   >
-                    {feature.disabledSpaces !== null ? feature.disabledSpaces : '?'}
+                    <div className="flex items-center justify-center gap-1.5">
+                      <WheelchairIcon
+                        className="h-4 w-4 shrink-0"
+                        style={{ color: PALETTE.disabledBay }}
+                      />
+                      <span
+                        className={`text-base font-bold leading-tight ${
+                          feature.disabledSpaces !== null ? 'text-slate-900' : 'text-slate-400'
+                        }`}
+                        aria-label={feature.disabledSpaces === null ? 'Unknown' : undefined}
+                      >
+                        {feature.disabledSpaces !== null ? feature.disabledSpaces : '?'}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 text-xs text-slate-500">Blue Badge</div>
                   </div>
-                  <div className="text-xs text-slate-500">Blue Badge</div>
-                </div>
-                <div
-                  className="rounded-xl bg-slate-50 p-2 text-center"
-                  title={feature.evSpaces === null ? 'EV bays unknown' : undefined}
-                >
-                  <Zap className="mx-auto h-4 w-4" style={{ color: PALETTE.evRapid }} />
                   <div
-                    className={`mt-0.5 text-base font-bold ${
-                      feature.evSpaces !== null ? 'text-slate-900' : 'text-slate-400'
-                    }`}
-                    aria-label={feature.evSpaces === null ? 'Unknown' : undefined}
+                    className="rounded-xl bg-slate-50 px-2 py-1.5 text-center"
+                    title={feature.evSpaces === null ? 'EV bays unknown' : undefined}
                   >
-                    {feature.evSpaces !== null ? feature.evSpaces : '?'}
+                    <div className="flex items-center justify-center gap-1.5">
+                      <Zap className="h-4 w-4 shrink-0" style={{ color: PALETTE.evRapid }} />
+                      <span
+                        className={`text-base font-bold leading-tight ${
+                          feature.evSpaces !== null ? 'text-slate-900' : 'text-slate-400'
+                        }`}
+                        aria-label={feature.evSpaces === null ? 'Unknown' : undefined}
+                      >
+                        {feature.evSpaces !== null ? feature.evSpaces : '?'}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 text-xs text-slate-500">EV Bays</div>
                   </div>
-                  <div className="text-xs text-slate-500">EV Bays</div>
                 </div>
-              </div>
+              )}
 
               <div className="divide-y divide-slate-100">
                 <DetailRow label="Type" value={feature.controlType} />
                 <DetailRow label="Operator" value={feature.operator} />
                 <DetailRow label="Ownership" value={feature.ownership !== 'Unknown' ? feature.ownership : null} />
                 <DetailRow label="Nearby" value={feature.nearbyLandmarks} />
+                <DetailLinkRow href={feature.infoUrl} linkText="Tariffs & Info" />
               </div>
 
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <DirectionsLink coordinates={feature.coordinates} />
                 {shareButton}
-                {feature.infoUrl && (
-                  <a
-                    href={feature.infoUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-                  >
-                    <ExternalLink className="h-3.5 w-3.5" />
-                    Tariffs &amp; Info
-                  </a>
-                )}
               </div>
             </>
           )}
@@ -326,21 +367,11 @@ export function FeatureDetailPanel({
                 <DetailRow label="Fee" value={feature.fee} />
                 <DetailRow label="Surface" value={feature.surface} />
                 {!feature.isDisabled && <DetailRow label="Blue Badge Bay" value="No" />}
+                <DetailLinkRow href={feature.infoUrl} linkText="View on OpenStreetMap" />
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <DirectionsLink coordinates={feature.coordinates} />
                 {shareButton}
-                {feature.infoUrl && (
-                  <a
-                    href={feature.infoUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-                  >
-                    <ExternalLink className="h-3.5 w-3.5" />
-                    View on OpenStreetMap
-                  </a>
-                )}
               </div>
             </>
           )}
@@ -354,46 +385,15 @@ export function FeatureDetailPanel({
 
           {feature.kind === 'ev_charger' && (
             <>
-              <div
-                className={`mb-3 flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-sm font-semibold ${
-                  feature.isOperational
-                    ? 'border-[#A7E6CE] bg-[#ECFAF4] text-[#064E3B]'
-                    : 'border-slate-200 bg-slate-100 text-slate-700'
-                }`}
-              >
-                <span className="inline-flex items-center gap-1.5">
-                  <Zap
-                    className={`h-4 w-4 shrink-0 ${
-                      feature.isOperational ? 'text-[#0D7A67]' : 'text-slate-500'
-                    }`}
-                  />
-                  <span>
-                    {POWER_TIER_LABELS[feature.powerTier]}
-                    {feature.maxPowerKw !== null ? ` · Up to ${feature.maxPowerKw} kW` : ''}
-                  </span>
-                </span>
-                {feature.status && (
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
-                      feature.isOperational
-                        ? 'bg-[#CCF2E4] text-[#064E3B]'
-                        : 'bg-slate-200 text-slate-700'
-                    }`}
-                  >
-                    {feature.status}
-                  </span>
-                )}
-              </div>
-
               <div className="divide-y divide-slate-100">
                 {feature.connectors.length > 0 && (
                   <div className="grid grid-cols-[7.5rem_1fr] items-start gap-x-3 py-1.5 text-sm">
-                    <span className="pt-0.5 text-slate-500">Charger Types</span>
-                    <ul className="flex min-w-0 flex-wrap gap-1.5">
+                    <span className="text-slate-500">Charger Types</span>
+                    <ul className="min-w-0 space-y-0.5 font-medium text-slate-900">
                       {feature.connectors.map((conn, idx) => (
                         <li
                           key={`${conn.type}-${conn.powerKw ?? 'na'}-${idx}`}
-                          className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-800"
+                          className="break-words"
                         >
                           {conn.quantity !== null ? `${conn.quantity}× ` : ''}
                           {conn.type}
@@ -403,27 +403,18 @@ export function FeatureDetailPanel({
                     </ul>
                   </div>
                 )}
+                <DetailRow label="Status" value={feature.status} />
                 <DetailRow label="Operator" value={feature.operator} />
                 <DetailRow label="Charging Points" value={feature.numberOfPoints} />
                 <DetailRow label="Access" value={feature.usageType} />
                 <DetailRow label="Tariff / Cost" value={feature.usageCost} />
                 <DetailRow label="Notes" value={feature.accessComments} />
+                <DetailLinkRow href={feature.infoUrl} linkText="Charger Details" />
               </div>
 
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <DirectionsLink coordinates={feature.coordinates} />
                 {shareButton}
-                {feature.infoUrl && (
-                  <a
-                    href={feature.infoUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-                  >
-                    <ExternalLink className="h-3.5 w-3.5" />
-                    Charger Details
-                  </a>
-                )}
               </div>
             </>
           )}
@@ -440,20 +431,10 @@ export function FeatureDetailPanel({
                   label="Coverage Area"
                   value={feature.areaSqKm ? `${feature.areaSqKm} km²` : null}
                 />
+                <DetailLinkRow href={feature.infoUrl} linkText="Check Vehicle Compliance" />
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 {shareButton}
-                {feature.infoUrl && (
-                  <a
-                    href={feature.infoUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-                  >
-                    <ExternalLink className="h-3.5 w-3.5" />
-                    Check Vehicle Compliance
-                  </a>
-                )}
               </div>
             </>
           )}
