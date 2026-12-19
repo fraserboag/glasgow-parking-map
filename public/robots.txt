@@ -2,4 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /api/
 
-Sitemap: https://glasgow-parking-map.vercel.app/sitemap.xml
+Sitemap: https://glasgowparkingmap.boag.online/sitemap.xml

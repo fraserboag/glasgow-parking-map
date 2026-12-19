@@ -1,6 +1,4 @@
-import { Car, MapPin, X, Zap } from 'lucide-react';
-import { WheelchairIcon } from './WheelchairIcon';
-import { PALETTE } from '../config/palette';
+import { MapPin, X } from 'lucide-react';
 import type { CarPark } from '../types/parking';
 import { formatDistance, type NearestCarParkItem } from '../utils/spatial';
 
@@ -54,52 +52,16 @@ export function NearestCarParksCard({
         </div>
 
         <ul className="max-h-56 divide-y divide-slate-100 overflow-y-auto">
-          {topItems.map(({ carPark, distanceMeters, insideLez }) => (
+          {topItems.map(({ carPark, distanceMeters }) => (
             <li key={carPark.id}>
               <button
                 type="button"
                 onClick={() => onSelectCarPark(carPark)}
-                className="flex w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-2 text-left transition hover:bg-brand-soft/70"
+                className="flex w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-left transition hover:bg-brand-soft/70"
               >
-                <div className="min-w-0">
-                  <div className="truncate text-sm font-semibold text-slate-900">
-                    {carPark.name}
-                  </div>
-                  <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                    {carPark.totalCapacity !== null ? (
-                      <span className="inline-flex items-center gap-0.5">
-                        <Car className="h-3 w-3" style={{ color: PALETTE.carPark }} />
-                        {carPark.totalCapacity.toLocaleString()}
-                      </span>
-                    ) : (
-                      <span
-                        className="inline-flex items-center gap-0.5 text-slate-400"
-                        title="Total spaces unknown"
-                        aria-label="Total spaces unknown"
-                      >
-                        <Car className="h-3 w-3" style={{ color: PALETTE.carPark }} />
-                        ?
-                      </span>
-                    )}
-                    {carPark.disabledSpaces !== null && carPark.disabledSpaces > 0 && (
-                      <span className="inline-flex items-center gap-0.5">
-                        <WheelchairIcon className="h-3 w-3" style={{ color: PALETTE.disabledBay }} />
-                        {carPark.disabledSpaces}
-                      </span>
-                    )}
-                    {carPark.evSpaces !== null && carPark.evSpaces > 0 && (
-                      <span className="inline-flex items-center gap-0.5">
-                        <Zap className="h-3 w-3" style={{ color: PALETTE.evRapid }} />
-                        {carPark.evSpaces} EV
-                      </span>
-                    )}
-                    {insideLez === false && (
-                      <span className="rounded bg-[#ECFAF4] px-1 py-0.2 font-medium text-[#0D7A67]">
-                        Outside LEZ
-                      </span>
-                    )}
-                  </div>
-                </div>
+                <span className="min-w-0 truncate text-sm font-semibold text-slate-900">
+                  {carPark.name}
+                </span>
                 <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[13px] font-bold text-slate-700">
                   {formatDistance(distanceMeters)}
                 </span>

@@ -10,6 +10,22 @@ const FEATURE_ID_PREFIX_TO_LAYER: Array<[prefix: string, layerId: LayerId]> = [
   ['lez-', 'lez-zone'],
 ];
 
+const VALID_LAYER_IDS = new Set<LayerId>([
+  'council-car-parks',
+  'private-car-parks',
+  'parking-meters',
+  'disabled-bays',
+  'ev-chargers',
+  'lez-zone',
+  'park-and-ride',
+]);
+
+export interface InitialViewport {
+  lng: number;
+  lat: number;
+  zoom?: number;
+}
+
 /**
  * Infers the layer a serialized feature ID belongs to based on its prefix.
  */
@@ -31,9 +47,75 @@ export function parseSharedFeatureId(search: string): string | null {
   return raw || null;
 }
 
+/**
+ * Parses comma-separated layer IDs from `?layers=lez-zone,disabled-bays`.
+ */
+export function parseInitialLayers(search: string): LayerId[] {
+  const params = new URLSearchParams(search);
+  const raw = params.get('layers')?.trim();
+  if (!raw) return [];
+  const unique = new Set<LayerId>();
+  for (const part of raw.split(',')) {
+    const id = part.trim() as LayerId;
+    if (VALID_LAYER_IDS.has(id)) {
+      unique.add(id);
+    }
+  }
+  return Array.from(unique);
+}
+
+/**
+ * Parses `?lat=55.86&lng=-4.25&z=14.5` viewport params (bounded to Greater Glasgow).
+ */
+export function parseInitialViewport(search: string): InitialViewport | null {
+  const params = new URLSearchParams(search);
+  const latRaw = params.get('lat');
+  const lngRaw = params.get('lng');
+  if (!latRaw || !lngRaw) return null;
+
+  const lat = Number(latRaw);
+  const lng = Number(lngRaw);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  // Sanity-check within Greater Glasgow bounds
+  if (lat < 55.65 || lat > 56.08 || lng < -4.7 || lng > -3.8) return null;
+
+  const zRaw = params.get('z');
+  const z = zRaw ? Number(zRaw) : NaN;
+  const zoom = Number.isFinite(z) ? Math.min(17, Math.max(12, z)) : undefined;
+
+  return { lng, lat, zoom };
+}
+
+/**
+ * Parses `?landmark=sec-hydro` to jump straight to a Glasgow landmark and show nearest car parks.
+ */
+export function parseInitialLandmarkId(search: string): string | null {
+  const params = new URLSearchParams(search);
+  const raw = params.get('landmark')?.trim();
+  return raw || null;
+}
+
 export function readSharedFeatureId(): string | null {
   if (typeof window === 'undefined') return null;
   return parseSharedFeatureId(window.location.search);
+}
+
+export function readInitialMapParams(): {
+  featureId: string | null;
+  layers: LayerId[];
+  viewport: InitialViewport | null;
+  landmarkId: string | null;
+} {
+  if (typeof window === 'undefined') {
+    return { featureId: null, layers: [], viewport: null, landmarkId: null };
+  }
+  const search = window.location.search;
+  return {
+    featureId: parseSharedFeatureId(search),
+    layers: parseInitialLayers(search),
+    viewport: parseInitialViewport(search),
+    landmarkId: parseInitialLandmarkId(search),
+  };
 }
 
 export function buildShareQuery(featureId: string): string {

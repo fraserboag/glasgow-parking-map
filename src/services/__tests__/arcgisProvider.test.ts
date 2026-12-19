@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { applyLayerOverrides } from '../../../lib/layerOverrides.mjs';
 import type { LayerConfig } from '../../types/parking';
 import {
   clearLayerCache,
@@ -394,5 +395,92 @@ describe('arcgisProvider', () => {
         currentType: 'DC',
       });
     }
+  });
+
+  it('corrects upstream Kelvingove typos via applyLayerOverrides and is idempotent', () => {
+    const raw = {
+      type: 'FeatureCollection' as const,
+      features: [
+        {
+          type: 'Feature' as const,
+          id: 24,
+          geometry: { type: 'Point' as const, coordinates: [-4.2896, 55.86894] },
+          properties: {
+            OBJECTID_1: 24,
+            NAME: 'Kelvingove Rear',
+            LOCATION: 'Kelvingove Museum and Art Gallery',
+            LINKTEXT: 'Kelvingove Rear',
+          },
+        },
+        {
+          type: 'Feature' as const,
+          id: 25,
+          geometry: { type: 'Point' as const, coordinates: [-4.2913, 55.86918] },
+          properties: {
+            OBJECTID_1: 25,
+            NAME: 'Kelvingove Side',
+            LOCATION: 'Kelvingove Museum and Art Gallery',
+            LINKTEXT: 'Kelvingove Side',
+          },
+        },
+        {
+          type: 'Feature' as const,
+          id: 22,
+          geometry: { type: 'Point' as const, coordinates: [-4.2959, 55.86881] },
+          properties: {
+            OBJECTID_1: 22,
+            NAME: 'Bunhouse Road',
+            LOCATION: 'Kelvin Hall',
+            LINKTEXT: 'Bunhouse Road',
+          },
+        },
+      ],
+    };
+
+    const patched = applyLayerOverrides('council-car-parks', raw);
+    expect(patched.features[0].properties).toMatchObject({
+      NAME: 'Kelvingrove Rear',
+      LOCATION: 'Kelvingrove Museum and Art Gallery',
+      LINKTEXT: 'Kelvingrove Rear',
+    });
+    expect(patched.features[1].properties).toMatchObject({
+      NAME: 'Kelvingrove Side',
+      LOCATION: 'Kelvingrove Museum and Art Gallery',
+      LINKTEXT: 'Kelvingrove Side',
+    });
+    expect(patched.features[2]).toBe(raw.features[2]);
+
+    // Second pass is a no-op returning the same reference
+    expect(applyLayerOverrides('council-car-parks', patched)).toBe(patched);
+    // Unrelated layer ID is untouched
+    expect(applyLayerOverrides('private-car-parks', raw)).toBe(raw);
+  });
+
+  it('applies layer overrides to both live responses and cached/snapshot data', async () => {
+    const rawTypoFc = {
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          id: 24,
+          geometry: { type: 'Point', coordinates: [-4.2896, 55.86894] },
+          properties: {
+            OBJECTID_1: 24,
+            NAME: 'Kelvingove Rear',
+            LOCATION: 'Kelvingove Museum and Art Gallery',
+            LINKTEXT: 'Kelvingove Rear',
+          },
+        },
+      ],
+    };
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify(rawTypoFc), { status: 200 })),
+    );
+
+    const result = await fetchLayerGeoJson(TEST_LAYER, undefined, true);
+    expect(result.data.features[0].properties?.NAME).toBe('Kelvingrove Rear');
+    expect(result.data.features[0].properties?.LOCATION).toBe('Kelvingrove Museum and Art Gallery');
   });
 });

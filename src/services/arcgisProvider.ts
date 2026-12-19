@@ -1,4 +1,5 @@
 import type { Feature, FeatureCollection, Geometry } from 'geojson';
+import { applyLayerOverrides } from '../../lib/layerOverrides.mjs';
 import type {
   CarPark,
   EvChargerSite,
@@ -72,8 +73,11 @@ function readPersistedCache(layerId: LayerId): PersistedLayerCache | null {
         storage.removeItem(`${CACHE_PREFIX}${layerId}`);
         return null;
       }
-      memoryCache.set(layerId, parsed);
-      return parsed;
+      const normalizedEntry: PersistedLayerCache = parsed.data
+        ? { ...parsed, data: applyLayerOverrides(layerId, parsed.data) }
+        : parsed;
+      memoryCache.set(layerId, normalizedEntry);
+      return normalizedEntry;
     }
     storage.removeItem(`${CACHE_PREFIX}${layerId}`);
   } catch {
@@ -215,8 +219,9 @@ async function fetchSnapshotGeoJson(
     if (!res.ok) return null;
     const json = (await res.json()) as FeatureCollection;
     if (json.type === 'FeatureCollection' && Array.isArray(json.features)) {
-      snapshotMemoryCache.set(layer.id, json);
-      return json;
+      const patched = applyLayerOverrides(layer.id, json);
+      snapshotMemoryCache.set(layer.id, patched);
+      return patched;
     }
   } catch {
     // Snapshot unavailable
@@ -254,7 +259,7 @@ async function fetchLiveGeoJson(
     ) {
       throw new Error(`Invalid or empty GeoJSON response for ${layer.shortName}`);
     }
-    return proxyJson;
+    return applyLayerOverrides(layer.id, proxyJson);
   }
 
   // In production on Vercel, prefer the edge-cached `/api/parking-layer` proxy
@@ -273,7 +278,7 @@ async function fetchLiveGeoJson(
           Array.isArray(proxyJson.features) &&
           (proxyJson.features.length > 0 || !layer.fallbackUrl)
         ) {
-          return proxyJson;
+          return applyLayerOverrides(layer.id, proxyJson);
         }
       }
     } catch (proxyErr) {
@@ -335,10 +340,10 @@ async function fetchLiveGeoJson(
     throw new Error(`Empty GeoJSON response for ${layer.shortName}`);
   }
 
-  return {
+  return applyLayerOverrides(layer.id, {
     type: 'FeatureCollection',
     features: allFeatures,
-  };
+  });
 }
 
 function scheduleBackgroundTask(task: () => void): void {

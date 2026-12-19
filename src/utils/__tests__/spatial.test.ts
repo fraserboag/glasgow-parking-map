@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import type { FeatureCollection } from 'geojson';
-import { POPULAR_CAR_PARKS } from '../../components/ParkingGuideModal';
 import type { CarPark, LayerId, ParkingMeter } from '../../types/parking';
 import {
   countCarParksWithFacilities,
@@ -267,12 +266,19 @@ describe('spatial utilities', () => {
       'private-car-parks': privateFc,
     };
 
-    for (const popular of POPULAR_CAR_PARKS) {
-      const matched = findCarParkByMatch(layerData, popular);
-      expect(matched, `Expected ${popular.name} to match a real car park`).not.toBeNull();
-      expect(matched?.layerId).toBe(popular.layerId);
+    const sampleTargets = [
+      { name: 'Buchanan Galleries', matchKey: 'buchanan galleries', layerId: 'private-car-parks' as const, coords: [-4.24974, 55.86396] as [number, number] },
+      { name: 'St Enoch Shopping Centre', matchKey: 'st enoch shopping centre', layerId: 'private-car-parks' as const, coords: [-4.25317, 55.85669] as [number, number] },
+      { name: 'Concert Square', matchKey: 'concert square', layerId: 'council-car-parks' as const, coords: [-4.25287, 55.8656] as [number, number] },
+      { name: 'Kelvingrove Museum', matchKey: 'kelvingove rear', layerId: 'council-car-parks' as const, coords: [-4.2896, 55.86894] as [number, number] },
+    ];
+
+    for (const target of sampleTargets) {
+      const matched = findCarParkByMatch(layerData, target);
+      expect(matched, `Expected ${target.name} to match a real car park`).not.toBeNull();
+      expect(matched?.layerId).toBe(target.layerId);
       expect(matched?.coordinates).not.toBeNull();
-      expect(haversineMeters(popular.coords, matched!.coordinates!)).toBeLessThan(50);
+      expect(haversineMeters(target.coords, matched!.coordinates!)).toBeLessThan(50);
     }
   });
 

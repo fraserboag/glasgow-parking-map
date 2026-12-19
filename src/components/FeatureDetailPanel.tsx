@@ -441,16 +441,26 @@ export function FeatureDetailPanel({
         </div>
 
         {/* Source footer */}
-        <div className="mt-3 flex items-center gap-1.5 border-t border-slate-100 pt-2.5 text-xs text-slate-400">
-          <Building2 className="h-3 w-3" />
-          <span>
-            Source:{' '}
-            {feature.kind === 'parking_bay' && feature.isCommunityMapped
-              ? 'OpenStreetMap (ODbL)'
-              : feature.kind === 'parking_bay' && feature.layerId === 'disabled-bays'
-                ? 'GlasgowGIS (OGL v3)'
-                : `${layer?.sourceLabel ?? 'Glasgow City Council'} (${layer?.licenseLabel ?? 'OGL v3'})`}
-          </span>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-xs text-slate-400">
+          <div className="flex items-center gap-1.5">
+            <Building2 className="h-3 w-3 shrink-0" />
+            <span>
+              Source:{' '}
+              {feature.kind === 'parking_bay' && feature.isCommunityMapped
+                ? 'OpenStreetMap (ODbL)'
+                : feature.kind === 'parking_bay' && feature.layerId === 'disabled-bays'
+                  ? 'GlasgowGIS (OGL v3)'
+                  : `${layer?.sourceLabel ?? 'Glasgow City Council'} (${layer?.licenseLabel ?? 'OGL v3'})`}
+            </span>
+          </div>
+          <a
+            href="/about"
+            target="_blank"
+            rel="noopener"
+            className="text-slate-500 underline decoration-slate-300 underline-offset-2 transition hover:text-brand"
+          >
+            Report incorrect info
+          </a>
         </div>
       </div>
     </div>

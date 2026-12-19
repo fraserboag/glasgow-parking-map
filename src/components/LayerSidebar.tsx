@@ -26,7 +26,6 @@ interface LayerSidebarProps {
   onRetryLayer: (id: LayerId) => void;
   showLandmarks: boolean;
   onToggleLandmarks: () => void;
-  onOpenGuide: () => void;
 }
 
 const CATEGORY_ORDER: LayerCategory[] = ['car-parks', 'other-parking', 'misc'];
@@ -110,7 +109,6 @@ export function LayerSidebar({
   onRetryLayer,
   showLandmarks,
   onToggleLandmarks,
-  onOpenGuide,
 }: LayerSidebarProps) {
   const toggleStates = [
     ...PARKING_LAYERS.map((layer) => Boolean(visibility[layer.id])),
@@ -391,13 +389,31 @@ export function LayerSidebar({
 
           {/* Footer & Data Attribution */}
           <footer className="border-t border-slate-200 bg-slate-50 px-4 py-3 text-xs leading-relaxed text-slate-500">
-            <p>
+            <nav aria-label="Site links" className="mb-2.5 grid grid-cols-2 gap-2">
+              <a
+                href="/guides"
+                target="_blank"
+                rel="noopener"
+                className="flex items-center justify-center rounded-lg border border-slate-200/90 bg-white px-2.5 py-1.5 text-center text-xs font-medium text-slate-600 transition hover:border-brand-border hover:bg-brand-soft/60 hover:text-brand"
+              >
+                Parking Guides
+              </a>
+              <a
+                href="/about"
+                target="_blank"
+                rel="noopener"
+                className="flex items-center justify-center rounded-lg border border-slate-200/90 bg-white px-2.5 py-1.5 text-center text-xs font-medium text-slate-600 transition hover:border-brand-border hover:bg-brand-soft/60 hover:text-brand"
+              >
+                About
+              </a>
+            </nav>
+            <p className="text-[11px] text-slate-400">
               Data: Glasgow City Council (
               <a
                 href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
                 target="_blank"
                 rel="noreferrer"
-                className="underline transition hover:text-slate-700"
+                className="underline transition hover:text-slate-600"
               >
                 OGL v3.0
               </a>
@@ -406,7 +422,7 @@ export function LayerSidebar({
                 href="https://openchargemap.org/"
                 target="_blank"
                 rel="noreferrer"
-                className="underline transition hover:text-slate-700"
+                className="underline transition hover:text-slate-600"
               >
                 Open Charge Map
               </a>{' '}
@@ -415,18 +431,11 @@ export function LayerSidebar({
                 href="https://www.openstreetmap.org/copyright"
                 target="_blank"
                 rel="noreferrer"
-                className="underline transition hover:text-slate-700"
+                className="underline transition hover:text-slate-600"
               >
                 OpenStreetMap
               </a>{' '}
-              (ODbL) &amp; © CARTO ·{' '}
-              <button
-                type="button"
-                onClick={onOpenGuide}
-                className="inline cursor-pointer underline transition hover:text-slate-700"
-              >
-                Parking Guide &amp; FAQ
-              </button>
+              (ODbL) &amp; © CARTO
             </p>
           </footer>
         </div>

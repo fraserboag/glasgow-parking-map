@@ -11,6 +11,9 @@ import { findFeatureById } from '../spatial';
 import {
   buildShareQuery,
   inferLayerIdFromFeatureId,
+  parseInitialLandmarkId,
+  parseInitialLayers,
+  parseInitialViewport,
   parseSharedFeatureId,
 } from '../urlState';
 
@@ -40,6 +43,30 @@ describe('urlState share helpers', () => {
     expect(parseSharedFeatureId('?id=ev-99&selected=private-7')).toBe('ev-99');
     expect(parseSharedFeatureId('')).toBeNull();
     expect(parseSharedFeatureId('?id=   ')).toBeNull();
+  });
+
+  it('parses ?layers=, ?lat=&lng=&z=, and ?landmark= deep-link params', () => {
+    expect(parseInitialLayers('?layers=lez-zone,disabled-bays,invalid-layer,lez-zone')).toEqual([
+      'lez-zone',
+      'disabled-bays',
+    ]);
+    expect(parseInitialLayers('')).toEqual([]);
+
+    expect(parseInitialViewport('?lat=55.8601&lng=-4.2855&z=15')).toEqual({
+      lng: -4.2855,
+      lat: 55.8601,
+      zoom: 15,
+    });
+    expect(parseInitialViewport('?lat=55.86&lng=-4.25&z=99')).toEqual({
+      lng: -4.25,
+      lat: 55.86,
+      zoom: 17,
+    });
+    // Out-of-Glasgow coords rejected
+    expect(parseInitialViewport('?lat=51.5074&lng=-0.1278&z=14')).toBeNull();
+
+    expect(parseInitialLandmarkId('?landmark=sec-hydro')).toBe('sec-hydro');
+    expect(parseInitialLandmarkId('?landmark=  ')).toBeNull();
   });
 
   it('returns desktop and mobile starting viewports', () => {

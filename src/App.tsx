@@ -3,15 +3,14 @@ import { Layers } from 'lucide-react';
 import { FeatureDetailPanel } from './components/FeatureDetailPanel';
 import { LayerSidebar } from './components/LayerSidebar';
 import { NearestCarParksCard } from './components/NearestCarParksCard';
-import { ParkingGuideModal, type PopularCarParkSpec } from './components/ParkingGuideModal';
 import { ParkingMap } from './components/ParkingMap';
 import { SearchBar } from './components/SearchBar';
 import { PARKING_LAYERS } from './config/layers';
+import { GLASGOW_LANDMARKS } from './config/landmarks';
 import { useParkingLayers } from './hooks/useParkingLayers';
 import type { CarPark, GeocodeResult, ParkingFeature } from './types/parking';
 import {
   countCarParksWithFacilities,
-  findCarParkByMatch,
   findFeatureById,
   getCarParkList,
   isFeatureVisible,
@@ -19,14 +18,20 @@ import {
 import {
   buildShareUrl,
   inferLayerIdFromFeatureId,
-  readSharedFeatureId,
+  readInitialMapParams,
 } from './utils/urlState';
 
 const DEFAULT_PAGE_TITLE = 'Glasgow Parking Map | Car Parks, Parking Meters & LEZ';
 
 export function App() {
-  const initialSharedId = useRef(readSharedFeatureId()).current;
+  const initialParams = useRef(readInitialMapParams()).current;
+  const initialSharedId = initialParams.featureId;
   const initialSharedLayer = initialSharedId ? inferLayerIdFromFeatureId(initialSharedId) : null;
+  const initialLandmark = useRef(
+    initialParams.landmarkId
+      ? GLASGOW_LANDMARKS.find((l) => l.id === initialParams.landmarkId) ?? null
+      : null,
+  ).current;
 
   const {
     visibility,
@@ -35,12 +40,14 @@ export function App() {
     toggleLayer,
     ensureLayerVisible,
     retryLayer,
-  } = useParkingLayers(initialSharedLayer);
+  } = useParkingLayers({
+    exactLayers: initialParams.layers.length > 0 ? initialParams.layers : undefined,
+    extraLayer: initialSharedLayer,
+  });
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 768 : true,
   );
-  const [isGuideOpen, setIsGuideOpen] = useState(false);
   const [showLandmarks, setShowLandmarks] = useState(true);
   const [selectedFeature, setSelectedFeature] = useState<ParkingFeature | null>(null);
 
@@ -48,15 +55,34 @@ export function App() {
     lng: number;
     lat: number;
     zoom?: number;
-  } | null>(null);
-  const [searchMarker, setSearchMarker] = useState<[number, number] | null>(null);
+  } | null>(() => {
+    if (initialSharedId) return null;
+    if (initialLandmark) {
+      return {
+        lng: initialLandmark.coordinates[0],
+        lat: initialLandmark.coordinates[1],
+        zoom: 15,
+      };
+    }
+    if (initialParams.viewport) {
+      return initialParams.viewport;
+    }
+    return null;
+  });
+  const [searchMarker, setSearchMarker] = useState<[number, number] | null>(() =>
+    !initialSharedId && initialLandmark ? initialLandmark.coordinates : null,
+  );
   const [referencePoint, setReferencePoint] = useState<{
     coords: [number, number];
     label: string;
-  } | null>(null);
-  const [showNearestCard, setShowNearestCard] = useState(false);
-  const [pendingPopularCarPark, setPendingPopularCarPark] =
-    useState<PopularCarParkSpec | null>(null);
+  } | null>(() =>
+    !initialSharedId && initialLandmark
+      ? { coords: initialLandmark.coordinates, label: initialLandmark.name }
+      : null,
+  );
+  const [showNearestCard, setShowNearestCard] = useState(
+    () => !initialSharedId && Boolean(initialLandmark),
+  );
 
   const [userLocation, setUserLocation] = useState<{ lng: number; lat: number } | null>(null);
   const [isLocating, setIsLocating] = useState(false);
@@ -222,48 +248,6 @@ export function App() {
     [],
   );
 
-  const handleSelectPopularCarPark = useCallback(
-    (target: PopularCarParkSpec) => {
-      ensureLayerVisible(target.layerId);
-      setSearchMarker(null);
-      setReferencePoint(null);
-      setShowNearestCard(false);
-
-      const matched = findCarParkByMatch(layerData, target);
-      if (matched) {
-        setPendingPopularCarPark(null);
-        handleSelectCarPark(matched);
-        return;
-      }
-
-      // Layer hasn't finished loading yet; fly to the area and select once data arrives
-      setPendingPopularCarPark(target);
-      setFlyToTarget({
-        lng: target.coords[0],
-        lat: target.coords[1],
-        zoom: 16,
-      });
-    },
-    [ensureLayerVisible, handleSelectCarPark, layerData],
-  );
-
-  // Resolve a popular car park selection if its layer was still loading when clicked
-  useEffect(() => {
-    if (!pendingPopularCarPark) return;
-
-    const matched = findCarParkByMatch(layerData, pendingPopularCarPark);
-    if (matched) {
-      setPendingPopularCarPark(null);
-      handleSelectCarPark(matched);
-      return;
-    }
-
-    const layerStatus = loadStates[pendingPopularCarPark.layerId]?.status;
-    if (layerStatus === 'loaded' || layerStatus === 'error') {
-      setPendingPopularCarPark(null);
-    }
-  }, [handleSelectCarPark, layerData, loadStates, pendingPopularCarPark]);
-
   const activeLayerCount =
     PARKING_LAYERS.filter((layer) => visibility[layer.id]).length + (showLandmarks ? 1 : 0);
 
@@ -279,7 +263,6 @@ export function App() {
         onRetryLayer={retryLayer}
         showLandmarks={showLandmarks}
         onToggleLandmarks={() => setShowLandmarks((prev) => !prev)}
-        onOpenGuide={() => setIsGuideOpen(true)}
       />
 
       <main className="relative h-full w-full overflow-hidden">
@@ -342,12 +325,6 @@ export function App() {
           onClose={() => handleSelectFeature(null)}
         />
       </main>
-
-      <ParkingGuideModal
-        isOpen={isGuideOpen}
-        onClose={() => setIsGuideOpen(false)}
-        onSelectPopularCarPark={handleSelectPopularCarPark}
-      />
     </div>
   );
 }
