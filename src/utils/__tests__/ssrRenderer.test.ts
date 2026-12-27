@@ -20,6 +20,9 @@ describe('SSR page renderer', () => {
     expect(res.html).toContain('application/ld+json');
     expect(res.html).toContain('Data Accuracy');
     expect(res.html).toContain('Get in touch');
+    expect(res.html).toContain('Other maps');
+    expect(res.html).toContain('Glasgow Cycling Map');
+    expect(res.html).toContain('https://glasgowcyclingmap.boag.online');
   });
 
   it('renders /guides index linking to every configured guide', async () => {
