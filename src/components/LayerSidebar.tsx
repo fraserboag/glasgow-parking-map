@@ -3,6 +3,7 @@ import {
   AlertCircle,
   Database,
   Loader2,
+  ParkingMeter,
   TrainFront,
   X,
   Zap,
@@ -50,6 +51,17 @@ function LegendSwatch({ layer }: { layer: LayerConfig }) {
         style={{ backgroundColor: layer.color }}
         aria-hidden="true"
       />
+    );
+  }
+  if (layer.id === 'parking-meters') {
+    return (
+      <span
+        className="inline-flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full border-[1.5px] border-white text-white shadow-xs ring-1 ring-slate-900/15"
+        style={{ backgroundColor: layer.color }}
+        aria-hidden="true"
+      >
+        <ParkingMeter className="h-2.5 w-2.5" strokeWidth={2.4} />
+      </span>
     );
   }
   if (layer.id === 'ev-chargers') {

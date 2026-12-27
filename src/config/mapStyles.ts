@@ -48,7 +48,7 @@ const OTHER_PARKING_DOT_STROKE_COLOR = '#ffffff';
 const OTHER_PARKING_DOT_STROKE_OPACITY = 0.96;
 const OTHER_PARKING_ICON_MINZOOM = 15;
 
-// Shared z15+ composite badge scale for EV Chargers & Blue Badge Bays (~6px→8px inner, ~7px→9.4px outer radius)
+// Shared z15+ composite badge scale for Other Parking layers (~6px→8px inner, ~7px→9.4px outer radius)
 const OTHER_PARKING_PIN_SIZE: maplibregl.ExpressionSpecification = [
   'interpolate',
   ['linear'],
@@ -163,6 +163,7 @@ export const CLICK_PRIORITY_MAP_LAYERS: Array<{
     clusterSourceId: 'src-disabled-bays',
   },
   { mapLayerId: 'layer-park-and-ride-pin', layerId: 'park-and-ride' },
+  { mapLayerId: 'layer-parking-meters-label', layerId: 'parking-meters' },
   { mapLayerId: 'layer-parking-meters-circle', layerId: 'parking-meters' },
   {
     mapLayerId: 'layer-parking-meters-cluster',
@@ -311,6 +312,45 @@ function createEvPinImageData(fillColor: string, boltColor: string): ImageData |
     ctx.lineTo(12, 10);
     ctx.closePath();
     ctx.fill();
+  });
+}
+
+/**
+ * Draws a composite marigold Parking Meter pin (shadowed white ring + Lucide ParkingMeter icon)
+ * using the shared high-DPI badge renderer so adjacent meters stack cleanly at z15+.
+ */
+function createParkingMeterPinImageData(): ImageData | null {
+  return createBadgePinImageData(PALETTE.parkingMeter, 44, (ctx) => {
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    const domeAngle = Math.asin(2.33238 / 7);
+
+    // Meter head silhouette
+    ctx.beginPath();
+    ctx.moveTo(12, 19);
+    ctx.arcTo(16, 19, 18.6, 11.332, 1);
+    ctx.arc(12, 9, 7, domeAngle, Math.PI - domeAngle, true);
+    ctx.arcTo(8, 19, 12, 19, 1);
+    ctx.closePath();
+    ctx.stroke();
+
+    // Dial arch
+    ctx.beginPath();
+    ctx.arc(12, 9, 3, Math.PI, 0, false);
+    ctx.stroke();
+
+    // Inner coin slot & post
+    ctx.beginPath();
+    ctx.moveTo(12, 12);
+    ctx.lineTo(12, 15);
+    ctx.moveTo(11, 15);
+    ctx.lineTo(13, 15);
+    ctx.moveTo(12, 19);
+    ctx.lineTo(12, 22);
+    ctx.stroke();
   });
 }
 
@@ -827,7 +867,12 @@ export function addParkingMapLayers(map: maplibregl.Map, showLandmarks: boolean)
     },
   });
 
-  // 4. Parking Meters (921 individual points, shared Other Parking dot style)
+  // 4. Parking Meters (921 individual points: dots below z15, crisp composite meter pin at z15+)
+  const parkingMeterPin = createParkingMeterPinImageData();
+  if (parkingMeterPin && !map.hasImage('parking-meter-icon')) {
+    map.addImage('parking-meter-icon', parkingMeterPin, { pixelRatio: 3 });
+  }
+
   map.addSource('src-parking-meters', {
     type: 'geojson',
     data: EMPTY_FC,
@@ -837,6 +882,7 @@ export function addParkingMapLayers(map: maplibregl.Map, showLandmarks: boolean)
     id: 'layer-parking-meters-circle',
     type: 'circle',
     source: 'src-parking-meters',
+    maxzoom: OTHER_PARKING_ICON_MINZOOM,
     filter: UNCLUSTERED_POINT_FILTER,
     paint: {
       'circle-radius': OTHER_PARKING_DOT_RADIUS,
@@ -847,6 +893,21 @@ export function addParkingMapLayers(map: maplibregl.Map, showLandmarks: boolean)
       'circle-stroke-opacity': OTHER_PARKING_DOT_STROKE_OPACITY,
     },
   });
+  if (map.hasImage('parking-meter-icon')) {
+    map.addLayer({
+      id: 'layer-parking-meters-label',
+      type: 'symbol',
+      source: 'src-parking-meters',
+      minzoom: OTHER_PARKING_ICON_MINZOOM,
+      filter: UNCLUSTERED_POINT_FILTER,
+      layout: {
+        'icon-image': 'parking-meter-icon',
+        'icon-size': OTHER_PARKING_PIN_SIZE,
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
+      },
+    });
+  }
   addOtherParkingClusterLayers(
     map,
     'parking-meters',
