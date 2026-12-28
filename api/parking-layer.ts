@@ -27,10 +27,25 @@ const JSON_HEADERS = {
   'Content-Type': 'application/json; charset=utf-8',
 };
 
+function computeWeakEtag(body: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < body.length; i++) {
+    const c = body.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ c, 0x85ebca6b) >>> 0;
+  }
+  return `W/"${body.length.toString(36)}-${h1.toString(36)}${h2.toString(36)}"`;
+}
+
 function geoJsonResponse(payload: unknown): Response {
-  return new Response(JSON.stringify(payload), {
+  const body = JSON.stringify(payload);
+  return new Response(body, {
     status: 200,
-    headers: GEOJSON_CACHE_HEADERS,
+    headers: {
+      ...GEOJSON_CACHE_HEADERS,
+      ETag: computeWeakEtag(body),
+    },
   });
 }
 

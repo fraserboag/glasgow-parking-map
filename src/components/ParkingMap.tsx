@@ -19,10 +19,12 @@ import {
   EV_CAR_PARK_FILTER,
   EV_OR_DISABLED_CAR_PARK_FILTER,
   LANDMARK_INTERACTIVE_MAP_LAYERS,
+  MAP_SUBLAYER_IDS_BY_LAYER,
   addParkingMapLayers,
   applyRoadFocusedBasemapStyle,
+  transformRoadFocusedStyle,
 } from '../config/mapStyles';
-import { extractFeatureCoordinates, normalizeFeature } from '../services/arcgisProvider';
+import { extractFeatureCoordinates, normalizeFeature } from '../services/normalizeFeature';
 import { installExclusiveTouchZoomRotate } from '../utils/touchGestureLock';
 import type { LayerId, ParkingFeature } from '../types/parking';
 
@@ -71,6 +73,8 @@ export function ParkingMap({
   const showLandmarksRef = useRef(showLandmarks);
   const onSelectRef = useRef(onSelectFeature);
   const onSelectLandmarkRef = useRef(onSelectLandmark);
+  const [mapMountedTick, setMapMountedTick] = useState(0);
+  const [mapStyleReadyTick, setMapStyleReadyTick] = useState(0);
   const [webglError, setWebglError] = useState<string | null>(() =>
     typeof window !== 'undefined' && !isWebGlSupported()
       ? 'WebGL is unavailable or disabled in this browser.'
@@ -81,208 +85,242 @@ export function ParkingMap({
   onSelectRef.current = onSelectFeature;
   onSelectLandmarkRef.current = onSelectLandmark;
 
-  // Initialize MapLibre map once
+  // Initialize MapLibre map once (pre-transforming Carto Voyager style before first render)
   useEffect(() => {
     if (!containerRef.current || mapRef.current || webglError) return;
 
-    const mobileMediaQuery =
-      typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-        ? window.matchMedia(MOBILE_VIEWPORT_MEDIA_QUERY)
-        : null;
-    const isMobileViewport = () =>
-      mobileMediaQuery
-        ? mobileMediaQuery.matches
-        : typeof window !== 'undefined' && window.innerWidth < 768;
-    const getMinZoom = () => (isMobileViewport() ? GLASGOW_MOBILE_MIN_ZOOM : GLASGOW_MIN_ZOOM);
-    const defaultViewport = getDefaultViewport(isMobileViewport());
+    let cancelled = false;
+    let cleanupMap: (() => void) | null = null;
+    const styleController = new AbortController();
 
-    let map: maplibregl.Map;
-    try {
-      map = new maplibregl.Map({
-        container: containerRef.current,
-        style: CARTO_VOYAGER_STYLE,
-        center: defaultViewport.center,
-        zoom: defaultViewport.zoom,
-        minZoom: getMinZoom(),
-        maxZoom: GLASGOW_MAX_ZOOM,
-        maxBounds: GLASGOW_MAX_BOUNDS,
-        pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
-        fadeDuration: 0,
-        attributionControl: false,
-      });
-    } catch {
-      setWebglError('Could not initialize the interactive WebGL map.');
-      return;
-    }
+    const mountMap = (
+      style: string | maplibregl.StyleSpecification,
+      needsRuntimeBasemapFallback: boolean,
+    ) => {
+      if (cancelled || !containerRef.current || mapRef.current) return;
 
-    const handleMobileMediaChange = () => {
-      map.setMinZoom(getMinZoom());
-    };
-    mobileMediaQuery?.addEventListener('change', handleMobileMediaChange);
+      const mobileMediaQuery =
+        typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+          ? window.matchMedia(MOBILE_VIEWPORT_MEDIA_QUERY)
+          : null;
+      const isMobileViewport = () =>
+        mobileMediaQuery
+          ? mobileMediaQuery.matches
+          : typeof window !== 'undefined' && window.innerWidth < 768;
+      const getMinZoom = () => (isMobileViewport() ? GLASGOW_MOBILE_MIN_ZOOM : GLASGOW_MIN_ZOOM);
+      const defaultViewport = getDefaultViewport(isMobileViewport());
 
-    const canvas = map.getCanvas();
-    const handleContextLost = (e: Event) => {
-      e.preventDefault();
-      setWebglError('The browser graphics context (WebGL) was lost.');
-    };
-    canvas.addEventListener('webglcontextlost', handleContextLost);
-
-    const uninstallTouchGestureLock = installExclusiveTouchZoomRotate(map);
-
-    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
-
-    map.on('load', () => {
-      applyRoadFocusedBasemapStyle(map);
-      addParkingMapLayers(map, showLandmarksRef.current);
-
-      // Pointer cursor on hover via per-layer events (avoids queryRenderedFeatures on every mousemove)
-      const hoverLayerIds = [
-        ...CLICK_PRIORITY_MAP_LAYERS.map((entry) => entry.mapLayerId),
-        ...LANDMARK_INTERACTIVE_MAP_LAYERS,
-      ];
-      for (const mapLayerId of hoverLayerIds) {
-        if (!map.getLayer(mapLayerId)) continue;
-        map.on('mouseenter', mapLayerId, () => {
-          hoveredLayersRef.current.add(mapLayerId);
-          map.getCanvas().style.cursor = 'pointer';
+      let map: maplibregl.Map;
+      try {
+        map = new maplibregl.Map({
+          container: containerRef.current,
+          style,
+          center: defaultViewport.center,
+          zoom: defaultViewport.zoom,
+          minZoom: getMinZoom(),
+          maxZoom: GLASGOW_MAX_ZOOM,
+          maxBounds: GLASGOW_MAX_BOUNDS,
+          pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+          fadeDuration: 0,
+          attributionControl: false,
         });
-        map.on('mouseleave', mapLayerId, () => {
-          hoveredLayersRef.current.delete(mapLayerId);
-          if (hoveredLayersRef.current.size === 0) {
-            map.getCanvas().style.cursor = '';
-          }
-        });
-      }
-
-      isStyleReadyRef.current = true;
-    });
-
-    // Click handler: points/clusters first, then reference landmarks, then polygon zones
-    map.on('click', (event) => {
-      const isLayerVisible = (mapLayerId: string) => {
-        if (!map.getLayer(mapLayerId)) return false;
-        return map.getLayoutProperty(mapLayerId, 'visibility') !== 'none';
-      };
-
-      const activePointLayers = CLICK_PRIORITY_MAP_LAYERS.filter(
-        (entry) => entry.layerId !== 'lez-zone' && isLayerVisible(entry.mapLayerId),
-      );
-      const activeLandmarkLayers = LANDMARK_INTERACTIVE_MAP_LAYERS.filter(isLayerVisible);
-      const activePolygonLayers = CLICK_PRIORITY_MAP_LAYERS.filter(
-        (entry) => entry.layerId === 'lez-zone' && isLayerVisible(entry.mapLayerId),
-      );
-      const queryLayerIds = [
-        ...activePointLayers.map((entry) => entry.mapLayerId),
-        ...activeLandmarkLayers,
-        ...activePolygonLayers.map((entry) => entry.mapLayerId),
-      ];
-
-      if (queryLayerIds.length === 0) {
-        onSelectRef.current(null);
+      } catch {
+        setWebglError('Could not initialize the interactive WebGL map.');
         return;
       }
 
-      const isCoarsePointer =
-        typeof window !== 'undefined' &&
-        window.matchMedia?.('(pointer: coarse)').matches;
-      const queryGeometry: maplibregl.PointLike | [maplibregl.PointLike, maplibregl.PointLike] =
-        isCoarsePointer
-          ? [
-              [event.point.x - 8, event.point.y - 8],
-              [event.point.x + 8, event.point.y + 8],
-            ]
-          : event.point;
+      const handleMobileMediaChange = () => {
+        map.setMinZoom(getMinZoom());
+      };
+      mobileMediaQuery?.addEventListener('change', handleMobileMediaChange);
 
-      const hits = map.queryRenderedFeatures(queryGeometry, {
-        layers: queryLayerIds,
+      const canvas = map.getCanvas();
+      const handleContextLost = (e: Event) => {
+        e.preventDefault();
+        setWebglError('The browser graphics context (WebGL) was lost.');
+      };
+      canvas.addEventListener('webglcontextlost', handleContextLost);
+
+      const uninstallTouchGestureLock = installExclusiveTouchZoomRotate(map);
+
+      map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+
+      map.on('load', () => {
+        if (needsRuntimeBasemapFallback) {
+          applyRoadFocusedBasemapStyle(map);
+        }
+        addParkingMapLayers(map, showLandmarksRef.current);
+
+        // Pointer cursor on hover via per-layer events (avoids queryRenderedFeatures on every mousemove)
+        const hoverLayerIds = [
+          ...CLICK_PRIORITY_MAP_LAYERS.map((entry) => entry.mapLayerId),
+          ...LANDMARK_INTERACTIVE_MAP_LAYERS,
+        ];
+        for (const mapLayerId of hoverLayerIds) {
+          if (!map.getLayer(mapLayerId)) continue;
+          map.on('mouseenter', mapLayerId, () => {
+            hoveredLayersRef.current.add(mapLayerId);
+            map.getCanvas().style.cursor = 'pointer';
+          });
+          map.on('mouseleave', mapLayerId, () => {
+            hoveredLayersRef.current.delete(mapLayerId);
+            if (hoveredLayersRef.current.size === 0) {
+              map.getCanvas().style.cursor = '';
+            }
+          });
+        }
+
+        isStyleReadyRef.current = true;
+        setMapStyleReadyTick((t) => t + 1);
       });
 
-      const handleParkingHit = (
-        entry: (typeof CLICK_PRIORITY_MAP_LAYERS)[number],
-        hit: maplibregl.MapGeoJSONFeature,
-      ) => {
-        const coords = extractFeatureCoordinates(hit.geometry) ?? [
-          event.lngLat.lng,
-          event.lngLat.lat,
+      // Click handler: points/clusters first, then reference landmarks, then polygon zones
+      map.on('click', (event) => {
+        const isLayerVisible = (mapLayerId: string) => {
+          if (!map.getLayer(mapLayerId)) return false;
+          return map.getLayoutProperty(mapLayerId, 'visibility') !== 'none';
+        };
+
+        const activePointLayers = CLICK_PRIORITY_MAP_LAYERS.filter(
+          (entry) => entry.layerId !== 'lez-zone' && isLayerVisible(entry.mapLayerId),
+        );
+        const activeLandmarkLayers = LANDMARK_INTERACTIVE_MAP_LAYERS.filter(isLayerVisible);
+        const activePolygonLayers = CLICK_PRIORITY_MAP_LAYERS.filter(
+          (entry) => entry.layerId === 'lez-zone' && isLayerVisible(entry.mapLayerId),
+        );
+        const queryLayerIds = [
+          ...activePointLayers.map((entry) => entry.mapLayerId),
+          ...activeLandmarkLayers,
+          ...activePolygonLayers.map((entry) => entry.mapLayerId),
         ];
 
-        if (entry.clusterSourceId) {
-          const clusterId = Number(hit.properties?.cluster_id);
-          const source = map.getSource(entry.clusterSourceId) as
-            | maplibregl.GeoJSONSource
-            | undefined;
-          if (source && Number.isFinite(clusterId)) {
-            void source
-              .getClusterExpansionZoom(clusterId)
-              .then((expansionZoom) => {
-                map.easeTo({
-                  center: coords,
-                  zoom: Math.min(Math.max(expansionZoom, map.getZoom() + 1), GLASGOW_MAX_ZOOM),
+        if (queryLayerIds.length === 0) {
+          onSelectRef.current(null);
+          return;
+        }
+
+        const isCoarsePointer =
+          typeof window !== 'undefined' &&
+          window.matchMedia?.('(pointer: coarse)').matches;
+        const queryGeometry: maplibregl.PointLike | [maplibregl.PointLike, maplibregl.PointLike] =
+          isCoarsePointer
+            ? [
+                [event.point.x - 8, event.point.y - 8],
+                [event.point.x + 8, event.point.y + 8],
+              ]
+            : event.point;
+
+        const hits = map.queryRenderedFeatures(queryGeometry, {
+          layers: queryLayerIds,
+        });
+
+        const handleParkingHit = (
+          entry: (typeof CLICK_PRIORITY_MAP_LAYERS)[number],
+          hit: maplibregl.MapGeoJSONFeature,
+        ) => {
+          const coords = extractFeatureCoordinates(hit.geometry) ?? [
+            event.lngLat.lng,
+            event.lngLat.lat,
+          ];
+
+          if (entry.clusterSourceId) {
+            const clusterId = Number(hit.properties?.cluster_id);
+            const source = map.getSource(entry.clusterSourceId) as
+              | maplibregl.GeoJSONSource
+              | undefined;
+            if (source && Number.isFinite(clusterId)) {
+              void source
+                .getClusterExpansionZoom(clusterId)
+                .then((expansionZoom) => {
+                  map.easeTo({
+                    center: coords,
+                    zoom: Math.min(Math.max(expansionZoom, map.getZoom() + 1), GLASGOW_MAX_ZOOM),
+                  });
+                })
+                .catch(() => {
+                  map.easeTo({
+                    center: coords,
+                    zoom: Math.min(map.getZoom() + 1.5, GLASGOW_MAX_ZOOM),
+                  });
                 });
-              })
-              .catch(() => {
-                map.easeTo({
-                  center: coords,
-                  zoom: Math.min(map.getZoom() + 1.5, GLASGOW_MAX_ZOOM),
-                });
-              });
+            }
+            return;
           }
-          return;
-        }
 
-        const normalized = normalizeFeature(
-          entry.layerId,
-          (hit.properties ?? {}) as Record<string, unknown>,
-          coords,
-        );
+          const normalized = normalizeFeature(
+            entry.layerId,
+            (hit.properties ?? {}) as Record<string, unknown>,
+            coords,
+          );
 
-        onSelectRef.current(normalized);
-      };
+          onSelectRef.current(normalized);
+        };
 
-      for (const entry of activePointLayers) {
-        const hit = hits.find((feature) => feature.layer.id === entry.mapLayerId);
-        if (hit) {
-          handleParkingHit(entry, hit);
-          return;
-        }
-      }
-
-      for (const landmarkLayerId of activeLandmarkLayers) {
-        const hit = hits.find((feature) => feature.layer.id === landmarkLayerId);
-        if (hit) {
-          const coords = extractFeatureCoordinates(hit.geometry);
-          const name = typeof hit.properties?.name === 'string' ? hit.properties.name : '';
-          if (coords && name) {
-            onSelectLandmarkRef.current?.({ name, lng: coords[0], lat: coords[1] });
+        for (const entry of activePointLayers) {
+          const hit = hits.find((feature) => feature.layer.id === entry.mapLayerId);
+          if (hit) {
+            handleParkingHit(entry, hit);
             return;
           }
         }
-      }
 
-      for (const entry of activePolygonLayers) {
-        const hit = hits.find((feature) => feature.layer.id === entry.mapLayerId);
-        if (hit) {
-          handleParkingHit(entry, hit);
-          return;
+        for (const landmarkLayerId of activeLandmarkLayers) {
+          const hit = hits.find((feature) => feature.layer.id === landmarkLayerId);
+          if (hit) {
+            const coords = extractFeatureCoordinates(hit.geometry);
+            const name = typeof hit.properties?.name === 'string' ? hit.properties.name : '';
+            if (coords && name) {
+              onSelectLandmarkRef.current?.({ name, lng: coords[0], lat: coords[1] });
+              return;
+            }
+          }
         }
+
+        for (const entry of activePolygonLayers) {
+          const hit = hits.find((feature) => feature.layer.id === entry.mapLayerId);
+          if (hit) {
+            handleParkingHit(entry, hit);
+            return;
+          }
+        }
+
+        onSelectRef.current(null);
+      });
+
+      mapRef.current = map;
+      setMapMountedTick((t) => t + 1);
+
+      cleanupMap = () => {
+        mobileMediaQuery?.removeEventListener('change', handleMobileMediaChange);
+        uninstallTouchGestureLock();
+        canvas.removeEventListener('webglcontextlost', handleContextLost);
+        isStyleReadyRef.current = false;
+        hoveredLayersRef.current.clear();
+        syncedDataRef.current = {};
+        searchMarkerRef.current?.remove();
+        userMarkerRef.current?.remove();
+        map.remove();
+        mapRef.current = null;
+      };
+    };
+
+    void (async () => {
+      try {
+        const res = await fetch(CARTO_VOYAGER_STYLE, { signal: styleController.signal });
+        if (!res.ok) throw new Error(`Style HTTP ${res.status}`);
+        const rawStyle = (await res.json()) as maplibregl.StyleSpecification;
+        if (cancelled) return;
+        mountMap(transformRoadFocusedStyle(rawStyle), false);
+      } catch {
+        if (cancelled) return;
+        mountMap(CARTO_VOYAGER_STYLE, true);
       }
-
-      onSelectRef.current(null);
-    });
-
-    mapRef.current = map;
+    })();
 
     return () => {
-      mobileMediaQuery?.removeEventListener('change', handleMobileMediaChange);
-      uninstallTouchGestureLock();
-      canvas.removeEventListener('webglcontextlost', handleContextLost);
-      isStyleReadyRef.current = false;
-      hoveredLayersRef.current.clear();
-      syncedDataRef.current = {};
-      searchMarkerRef.current?.remove();
-      userMarkerRef.current?.remove();
-      map.remove();
-      mapRef.current = null;
+      cancelled = true;
+      styleController.abort();
+      cleanupMap?.();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -316,7 +354,7 @@ export function ParkingMap({
     return () => {
       map.off('load', syncData);
     };
-  }, [layerData]);
+  }, [layerData, mapStyleReadyTick]);
 
   // Sync layer visibility & car park facility filters without re-uploading GeoJSON sources
   useEffect(() => {
@@ -342,17 +380,8 @@ export function ParkingMap({
                 : null;
         const vis =
           visibility[layer.id] || showEvCarParks || showDisabledCarParks ? 'visible' : 'none';
-        const suffixIds = [
-          `layer-${layer.id}-pin`,
-          `layer-${layer.id}-circle`,
-          `layer-${layer.id}-label`,
-          `layer-${layer.id}-cluster`,
-          `layer-${layer.id}-cluster-count`,
-          `layer-${layer.id}-line`,
-          `layer-${layer.id}-fill`,
-          `layer-${layer.id}-outline`,
-        ];
-        for (const mlId of suffixIds) {
+        const subLayerIds = MAP_SUBLAYER_IDS_BY_LAYER[layer.id];
+        for (const mlId of subLayerIds) {
           if (map.getLayer(mlId)) {
             map.setLayoutProperty(mlId, 'visibility', vis);
             if (vis === 'none' && hoveredLayersRef.current.delete(mlId)) {
@@ -377,7 +406,7 @@ export function ParkingMap({
     return () => {
       map.off('load', syncVisibility);
     };
-  }, [visibility]);
+  }, [visibility, mapStyleReadyTick]);
 
   // Sync City Landmarks reference layer visibility
   useEffect(() => {
@@ -408,7 +437,7 @@ export function ParkingMap({
     return () => {
       map.off('load', syncLandmarks);
     };
-  }, [showLandmarks]);
+  }, [showLandmarks, mapStyleReadyTick]);
 
   // Sync selected feature highlight ring
   useEffect(() => {
@@ -450,7 +479,7 @@ export function ParkingMap({
     return () => {
       map.off('load', syncHighlight);
     };
-  }, [selectedFeature]);
+  }, [selectedFeature, mapStyleReadyTick]);
 
   // Fly to search / selected target
   useEffect(() => {
@@ -462,7 +491,7 @@ export function ParkingMap({
       zoom: flyToTarget.zoom ?? 15.5,
       essential: true,
     });
-  }, [flyToTarget]);
+  }, [flyToTarget, mapMountedTick]);
 
   // Show or clear address search marker
   useEffect(() => {
@@ -481,7 +510,7 @@ export function ParkingMap({
     searchMarkerRef.current = new maplibregl.Marker({ element: el })
       .setLngLat(searchMarker)
       .addTo(map);
-  }, [searchMarker]);
+  }, [searchMarker, mapMountedTick]);
 
   // Show user geolocation dot
   useEffect(() => {
@@ -496,7 +525,7 @@ export function ParkingMap({
     userMarkerRef.current = new maplibregl.Marker({ element: el })
       .setLngLat([userLocation.lng, userLocation.lat])
       .addTo(map);
-  }, [userLocation]);
+  }, [userLocation, mapMountedTick]);
 
   if (webglError) {
     return (

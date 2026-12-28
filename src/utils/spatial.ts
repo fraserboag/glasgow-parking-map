@@ -1,98 +1,27 @@
-import type { FeatureCollection, Position } from 'geojson';
+import type { FeatureCollection } from 'geojson';
+import {
+  formatDistance,
+  hasPolygonFeatures,
+  haversineMeters,
+  isPointInsidePolygons,
+  reconcileCarParkLayers,
+} from '../../lib/spatialCore.mjs';
 import type { CarPark, LayerId, ParkingFeature } from '../types/parking';
-import { extractFeatureCoordinates, normalizeFeature, normalizeMatchKey } from '../services/arcgisProvider';
+import {
+  extractFeatureCoordinates,
+  getRawFeatureId,
+  normalizeFeature,
+  normalizeMatchKey,
+} from '../services/normalizeFeature';
 import { inferLayerIdFromFeatureId } from './urlState';
 
-const EARTH_RADIUS_M = 6_371_000;
-
-/**
- * Computes straight-line distance in meters between two [lng, lat] points.
- */
-export function haversineMeters(a: [number, number], b: [number, number]): number {
-  const toRad = (deg: number) => (deg * Math.PI) / 180;
-  const dLat = toRad(b[1] - a[1]);
-  const dLng = toRad(b[0] - a[0]);
-  const lat1 = toRad(a[1]);
-  const lat2 = toRad(b[1]);
-
-  const sinLat = Math.sin(dLat / 2);
-  const sinLng = Math.sin(dLng / 2);
-  const h = sinLat * sinLat + Math.cos(lat1) * Math.cos(lat2) * sinLng * sinLng;
-  return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(h)));
-}
-
-export function formatDistance(meters: number): string {
-  if (meters < 1000) {
-    return `${Math.round(meters / 10) * 10} m`;
-  }
-  return `${(meters / 1000).toFixed(1)} km`;
-}
-
-function pointInRing(point: [number, number], ring: Position[]): boolean {
-  const [x, y] = point;
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const xi = ring[i][0];
-    const yi = ring[i][1];
-    const xj = ring[j][0];
-    const yj = ring[j][1];
-
-    const intersect = yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi;
-    if (intersect) inside = !inside;
-  }
-  return inside;
-}
-
-function pointInPolygonCoords(point: [number, number], rings: Position[][]): boolean {
-  if (rings.length === 0 || !pointInRing(point, rings[0])) return false;
-  // Exclude holes
-  for (let i = 1; i < rings.length; i++) {
-    if (pointInRing(point, rings[i])) return false;
-  }
-  return true;
-}
-
-/**
- * Returns true if the FeatureCollection contains at least one Polygon or MultiPolygon feature.
- */
-export function hasPolygonFeatures(fc?: FeatureCollection): boolean {
-  if (!fc || fc.features.length === 0) return false;
-  return fc.features.some(
-    (feat) =>
-      feat.geometry !== null &&
-      feat.geometry !== undefined &&
-      (feat.geometry.type === 'Polygon' || feat.geometry.type === 'MultiPolygon'),
-  );
-}
-
-/**
- * Checks whether a [lng, lat] coordinate lies inside any Polygon/MultiPolygon
- * of a GeoJSON FeatureCollection (used for LEZ classification).
- */
-export function isPointInsidePolygons(
-  point: [number, number],
-  fc?: FeatureCollection,
-): boolean {
-  if (!fc) return false;
-  for (const feat of fc.features) {
-    const geom = feat.geometry;
-    if (!geom) continue;
-    if (geom.type === 'Polygon' && pointInPolygonCoords(point, geom.coordinates)) {
-      return true;
-    }
-    if (geom.type === 'MultiPolygon') {
-      for (const poly of geom.coordinates) {
-        if (pointInPolygonCoords(point, poly)) return true;
-      }
-    }
-  }
-  return false;
-}
-
-function isCouncilOperator(props: Record<string, unknown>): boolean {
-  const operator = String(props.Operator ?? '').trim().toLowerCase();
-  return operator === 'city parking' || operator.includes('glasgow city council');
-}
+export {
+  formatDistance,
+  hasPolygonFeatures,
+  haversineMeters,
+  isPointInsidePolygons,
+  reconcileCarParkLayers,
+};
 
 function hasPositiveNumericProperty(
   props: Record<string, unknown> | null | undefined,
@@ -167,97 +96,26 @@ export function isFeatureVisible(
   return false;
 }
 
-/**
- * Merges and deduplicates the two Glasgow ArcGIS car park datasets:
- * - Enriches Council car parks with capacity, disabled, EV, postcode & address
- *   fields from matching City Centre Multi-Storey records.
- * - Filters those council-operated sites out of Private & Other Car Parks so no
- *   site is plotted twice on the map.
- */
-export function reconcileCarParkLayers(
-  rawCouncilFc?: FeatureCollection,
-  rawPrivateFc?: FeatureCollection,
-): {
-  councilFc?: FeatureCollection;
-  privateFc?: FeatureCollection;
-} {
-  const councilKeys = new Set<string>();
-  if (rawCouncilFc) {
-    for (const feat of rawCouncilFc.features) {
-      const name = String(feat.properties?.NAME ?? '');
-      const key = normalizeMatchKey(name);
-      if (key) councilKeys.add(key);
-    }
-  }
-
-  const mscpByKey = new Map<string, Record<string, unknown>>();
-  if (rawPrivateFc) {
-    for (const feat of rawPrivateFc.features) {
-      const props = (feat.properties ?? {}) as Record<string, unknown>;
-      const key = normalizeMatchKey(String(props.Name ?? ''));
-      if (key) {
-        mscpByKey.set(key, props);
-      }
-    }
-  }
-
-  const councilFc: FeatureCollection | undefined = rawCouncilFc
-    ? {
-        type: 'FeatureCollection',
-        features: rawCouncilFc.features.map((feat) => {
-          const props = (feat.properties ?? {}) as Record<string, unknown>;
-          const key = normalizeMatchKey(String(props.NAME ?? ''));
-          const match = key ? mscpByKey.get(key) : undefined;
-          if (!match) return feat;
-          return {
-            ...feat,
-            properties: {
-              ...props,
-              Total: match.Total,
-              Disabled: match.Disabled,
-              EV_spaces: match.EV_spaces,
-              Postcode: match.Postcode,
-              Address: match.Address,
-              Operator: match.Operator,
-            },
-          };
-        }),
-      }
-    : undefined;
-
-  const privateFc: FeatureCollection | undefined = rawPrivateFc
-    ? {
-        type: 'FeatureCollection',
-        features: rawPrivateFc.features.filter((feat) => {
-          const props = (feat.properties ?? {}) as Record<string, unknown>;
-          if (isCouncilOperator(props)) return false;
-          const key = normalizeMatchKey(String(props.Name ?? ''));
-          return !key || !councilKeys.has(key);
-        }),
-      }
-    : undefined;
-
-  return { councilFc, privateFc };
-}
-
-export interface NearestCarParkItem {
+export interface CarParkCatalogEntry {
   carPark: CarPark;
-  distanceMeters: number;
   /** `true` if inside LEZ, `false` if confirmed outside LEZ, `null` if LEZ boundary is unavailable. */
   insideLez: boolean | null;
 }
 
+export interface NearestCarParkItem extends CarParkCatalogEntry {
+  distanceMeters: number;
+}
+
 /**
- * Extracts and deduplicates all loaded Car Parks (Council + Multi-Storey),
- * sorted by distance from a reference point.
+ * Builds the deduplicated list of all loaded Car Parks (Council + Private) with their
+ * LEZ classification computed once per `layerData` change.
  */
-export function getCarParkList(
+export function buildCarParkCatalog(
   layerData: Partial<Record<LayerId, FeatureCollection>>,
-  referencePoint: [number, number] | null,
-): NearestCarParkItem[] {
+): CarParkCatalogEntry[] {
   const lezFc = layerData['lez-zone'];
   const hasLezBoundary = hasPolygonFeatures(lezFc);
-  const items: NearestCarParkItem[] = [];
+  const entries: CarParkCatalogEntry[] = [];
   const seenKeys = new Set<string>();
 
   const sourceIds: LayerId[] = ['council-car-parks', 'private-car-parks'];
@@ -274,22 +132,36 @@ export function getCarParkList(
       );
       if (normalized.kind !== 'car_park') continue;
 
-      // Deduplicate car parks that appear in both MSCP and Council datasets (prefer MSCP which has capacity counts)
       if (seenKeys.has(normalized.normalizedMatchKey)) continue;
       seenKeys.add(normalized.normalizedMatchKey);
 
       const insideLez =
         hasLezBoundary && coords ? isPointInsidePolygons(coords, lezFc) : null;
-      const distanceMeters =
-        coords && referencePoint ? haversineMeters(referencePoint, coords) : Number.POSITIVE_INFINITY;
 
-      items.push({
+      entries.push({
         carPark: normalized,
-        distanceMeters,
         insideLez,
       });
     }
   }
+
+  return entries;
+}
+
+/**
+ * Sorts a pre-normalized car park catalog by straight-line distance from a reference point.
+ */
+export function sortNearestCarParks(
+  catalog: CarParkCatalogEntry[],
+  referencePoint: [number, number] | null,
+): NearestCarParkItem[] {
+  const items: NearestCarParkItem[] = catalog.map((entry) => ({
+    ...entry,
+    distanceMeters:
+      entry.carPark.coordinates && referencePoint
+        ? haversineMeters(referencePoint, entry.carPark.coordinates)
+        : Number.POSITIVE_INFINITY,
+  }));
 
   if (referencePoint) {
     items.sort((a, b) => a.distanceMeters - b.distanceMeters);
@@ -301,8 +173,19 @@ export function getCarParkList(
 }
 
 /**
+ * Extracts and deduplicates all loaded Car Parks (Council + Multi-Storey),
+ * sorted by distance from a reference point.
+ */
+export function getCarParkList(
+  layerData: Partial<Record<LayerId, FeatureCollection>>,
+  referencePoint: [number, number] | null,
+): NearestCarParkItem[] {
+  return sortNearestCarParks(buildCarParkCatalog(layerData), referencePoint);
+}
+
+/**
  * Finds any normalized parking feature by its serialized ID across all loaded layers.
- * Uses the ID prefix to check the target layer first, avoiding unnecessary scans.
+ * Checks the inferred target layer first and matches raw IDs before normalizing.
  */
 export function findFeatureById(
   layerData: Partial<Record<LayerId, FeatureCollection>>,
@@ -319,15 +202,11 @@ export function findFeatureById(
     if (!fc) continue;
 
     for (const feat of fc.features) {
+      const rawProps = (feat.properties ?? {}) as Record<string, unknown>;
+      if (getRawFeatureId(layerId, rawProps) !== featureId) continue;
+
       const coords = extractFeatureCoordinates(feat.geometry);
-      const normalized = normalizeFeature(
-        layerId,
-        (feat.properties ?? {}) as Record<string, unknown>,
-        coords,
-      );
-      if (normalized.id === featureId) {
-        return normalized;
-      }
+      return normalizeFeature(layerId, rawProps, coords);
     }
   }
 

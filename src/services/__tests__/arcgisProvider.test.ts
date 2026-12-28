@@ -483,4 +483,99 @@ describe('arcgisProvider', () => {
     expect(result.data.features[0].properties?.NAME).toBe('Kelvingrove Rear');
     expect(result.data.features[0].properties?.LOCATION).toBe('Kelvingrove Museum and Art Gallery');
   });
+
+  it('compares FeatureCollections independently of feature and property key ordering', () => {
+    const fcA = {
+      type: 'FeatureCollection' as const,
+      features: [
+        {
+          type: 'Feature' as const,
+          id: 1,
+          geometry: { type: 'Point' as const, coordinates: [-4.25, 55.86] },
+          properties: { NAME: 'Site A', Total: 100 },
+        },
+        {
+          type: 'Feature' as const,
+          id: 2,
+          geometry: { type: 'Point' as const, coordinates: [-4.26, 55.87] },
+          properties: { NAME: 'Site B', Total: 200 },
+        },
+      ],
+    };
+
+    const fcReordered = {
+      type: 'FeatureCollection' as const,
+      features: [
+        {
+          type: 'Feature' as const,
+          id: 2,
+          geometry: { type: 'Point' as const, coordinates: [-4.26, 55.87] },
+          properties: { Total: 200, NAME: 'Site B' },
+        },
+        {
+          type: 'Feature' as const,
+          id: 1,
+          geometry: { type: 'Point' as const, coordinates: [-4.25, 55.86] },
+          properties: { Total: 100, NAME: 'Site A' },
+        },
+      ],
+    };
+
+    const fcChanged = {
+      ...fcReordered,
+      features: [
+        fcReordered.features[0],
+        {
+          ...fcReordered.features[1],
+          properties: { Total: 101, NAME: 'Site A' },
+        },
+      ],
+    };
+
+    expect(hasFeatureCollectionChanged(fcA, fcReordered)).toBe(false);
+    expect(hasFeatureCollectionChanged(fcA, fcChanged)).toBe(true);
+  });
+
+  it('skips persisting oversized live payloads to localStorage (>250 KB) without writing a stale ok marker', async () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        store.set(k, v);
+      },
+      removeItem: (k: string) => {
+        store.delete(k);
+      },
+      clear: () => store.clear(),
+      key: (i: number) => Array.from(store.keys())[i] ?? null,
+      get length() {
+        return store.size;
+      },
+    });
+
+    const largeText = 'x'.repeat(1000);
+    const largeFc = {
+      type: 'FeatureCollection',
+      features: Array.from({ length: 300 }, (_, i) => ({
+        type: 'Feature',
+        id: i + 1,
+        geometry: { type: 'Point', coordinates: [-4.25, 55.86] },
+        properties: { OBJECTID_1: i + 1, NAME: `Site ${i + 1}`, NOTES: largeText },
+      })),
+    };
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify(largeFc), { status: 200 })),
+    );
+
+    const result = await fetchLayerGeoJson(
+      { ...TEST_LAYER, maxRecordCount: 1000 },
+      undefined,
+      true,
+    );
+    expect(result.data.features).toHaveLength(300);
+    // Oversized live override (>250 KB) is kept in memory but not persisted to localStorage
+    expect(store.size).toBe(0);
+  });
 });

@@ -26,6 +26,7 @@ const POWER_TIER_LABELS: Record<EvPowerTier, string> = {
 
 interface FeatureDetailPanelProps {
   feature: ParkingFeature | null;
+  insideLez?: boolean | null;
   getShareUrl?: (feature: ParkingFeature) => string;
   onClose: () => void;
 }
@@ -123,17 +124,25 @@ function DetailLinkRow({
 
 export function FeatureDetailPanel({
   feature,
+  insideLez = null,
   getShareUrl,
   onClose,
 }: FeatureDetailPanelProps) {
-  const [copied, setCopied] = useState(false);
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const copyTimerRef = useRef<number | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    setCopied(false);
+    setCopyState('idle');
     if (copyTimerRef.current !== null) {
       window.clearTimeout(copyTimerRef.current);
       copyTimerRef.current = null;
+    }
+  }, [feature?.id]);
+
+  useEffect(() => {
+    if (feature) {
+      closeButtonRef.current?.focus({ preventScroll: true });
     }
   }, [feature?.id]);
 
@@ -166,17 +175,17 @@ export function FeatureDetailPanel({
     try {
       const url = getShareUrl ? getShareUrl(feature) : window.location.href;
       await navigator.clipboard.writeText(url);
-      setCopied(true);
-      if (copyTimerRef.current !== null) {
-        window.clearTimeout(copyTimerRef.current);
-      }
-      copyTimerRef.current = window.setTimeout(() => {
-        setCopied(false);
-        copyTimerRef.current = null;
-      }, 2000);
+      setCopyState('copied');
     } catch {
-      // Clipboard API unavailable
+      setCopyState('failed');
     }
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopyState('idle');
+      copyTimerRef.current = null;
+    }, 2000);
   };
 
   const shareButton = (
@@ -187,10 +196,15 @@ export function FeatureDetailPanel({
       aria-label="Copy shareable link"
       className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-slate-600 shadow-xs transition hover:border-brand-border hover:bg-brand-soft hover:text-brand"
     >
-      {copied ? (
+      {copyState === 'copied' ? (
         <>
           <Check className="h-3.5 w-3.5 text-emerald-600" />
           <span className="text-emerald-700">Link Copied</span>
+        </>
+      ) : copyState === 'failed' ? (
+        <>
+          <Link2 className="h-3.5 w-3.5 text-amber-600" />
+          <span className="text-amber-700">Copy unavailable</span>
         </>
       ) : (
         <>
@@ -214,34 +228,56 @@ export function FeatureDetailPanel({
         {/* Header */}
         <div>
           <div className="flex items-center justify-between gap-2">
-            <span
-              className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide"
-              style={{ backgroundColor: accentColor, color: badgeTextColor }}
-            >
-              {feature.kind === 'ev_charger' ? (
-                <span>
-                  {POWER_TIER_LABELS[feature.powerTier]}
-                  {feature.maxPowerKw !== null && (
-                    <>
-                      {' '}
-                      (Up to {feature.maxPowerKw}
-                      <span className="normal-case">kW</span>)
-                    </>
-                  )}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span
+                className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide"
+                style={{ backgroundColor: accentColor, color: badgeTextColor }}
+              >
+                {feature.kind === 'ev_charger' ? (
+                  <span>
+                    {POWER_TIER_LABELS[feature.powerTier]}
+                    {feature.maxPowerKw !== null && (
+                      <>
+                        {' '}
+                        (Up to {feature.maxPowerKw}
+                        <span className="normal-case">kW</span>)
+                      </>
+                    )}
+                  </span>
+                ) : (
+                  (layer?.shortName ?? 'Parking')
+                )}
+              </span>
+              {(feature.kind === 'car_park' || feature.kind === 'parking_meter') &&
+                insideLez !== null && (
+                <span
+                  className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${
+                    insideLez
+                      ? 'bg-[#FFF1F2] text-[#BE123C] ring-1 ring-[#FECDD3]'
+                      : 'bg-[#ECFDF5] text-[#0D7A67] ring-1 ring-[#A7F3D0]'
+                  }`}
+                >
+                  {insideLez ? 'Inside LEZ' : 'Outside LEZ'}
                 </span>
-              ) : (
-                (layer?.shortName ?? 'Parking')
               )}
-            </span>
+            </div>
             <button
+              ref={closeButtonRef}
               type="button"
               onClick={onClose}
               aria-label="Close details"
-              className="-mr-1 -my-0.5 cursor-pointer rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+              className="-mr-1 -my-0.5 cursor-pointer rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
+          <span className="sr-only" aria-live="polite">
+            {copyState === 'copied'
+              ? 'Shareable link copied to clipboard'
+              : copyState === 'failed'
+                ? 'Could not copy shareable link'
+                : ''}
+          </span>
           <h2 className="mt-1.5 text-lg font-bold leading-snug text-slate-900">
             {feature.name}
           </h2>

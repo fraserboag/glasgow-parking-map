@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Crosshair, Loader2, MapPin, Search, X } from 'lucide-react';
 import { searchGlasgowLocations } from '../services/geocoder';
 import type { GeocodeResult } from '../types/parking';
@@ -23,8 +23,10 @@ export function SearchBar({
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [isOpen, setIsOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
   const containerRef = useRef<HTMLDivElement>(null);
   const selectedQueryRef = useRef<string | null>(null);
+  const listboxId = useId();
 
   useEffect(() => {
     if (selectedQueryRef.current !== null && query === selectedQueryRef.current) {
@@ -37,6 +39,7 @@ export function SearchBar({
       setResults([]);
       setSearchError(null);
       setIsSearching(false);
+      setActiveIndex(-1);
       return;
     }
 
@@ -47,11 +50,13 @@ export function SearchBar({
       try {
         const items = await searchGlasgowLocations(trimmed, controller.signal);
         setResults(items);
+        setActiveIndex(items.length > 0 ? 0 : -1);
         setIsOpen(true);
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
         setSearchError('Search temporarily unavailable');
         setResults([]);
+        setActiveIndex(-1);
       } finally {
         setIsSearching(false);
       }
@@ -73,12 +78,32 @@ export function SearchBar({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  const selectItem = (item: GeocodeResult) => {
+    selectedQueryRef.current = item.shortName;
+    onSelectLocation(item);
+    setQuery(item.shortName);
+    setIsOpen(false);
+    setActiveIndex(-1);
+  };
+
+  const showDropdown =
+    isOpen && (results.length > 0 || Boolean(searchError) || (query.trim().length >= 2 && !isSearching));
+  const activeOptionId =
+    showDropdown && activeIndex >= 0 && activeIndex < results.length
+      ? `${listboxId}-opt-${activeIndex}`
+      : undefined;
+
   return (
-    <div ref={containerRef} className="relative flex items-center gap-2 w-full max-w-md">
+    <div ref={containerRef} className="relative flex w-full max-w-md items-center gap-2">
       <div className="relative flex-1">
         <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-slate-400" />
         <input
           type="text"
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={showDropdown}
+          aria-controls={listboxId}
+          aria-activedescendant={activeOptionId}
           value={query}
           onChange={(e) => {
             selectedQueryRef.current = null;
@@ -89,9 +114,24 @@ export function SearchBar({
             if (results.length > 0) setIsOpen(true);
           }}
           onKeyDown={(e) => {
-            if (e.key === 'Escape' && isOpen) {
+            if (e.key === 'ArrowDown') {
+              if (results.length === 0) return;
+              e.preventDefault();
+              setIsOpen(true);
+              setActiveIndex((prev) => (prev + 1) % results.length);
+            } else if (e.key === 'ArrowUp') {
+              if (results.length === 0) return;
+              e.preventDefault();
+              setIsOpen(true);
+              setActiveIndex((prev) => (prev <= 0 ? results.length - 1 : prev - 1));
+            } else if (e.key === 'Enter' && showDropdown && results.length > 0) {
+              e.preventDefault();
+              const target = results[activeIndex >= 0 ? activeIndex : 0];
+              if (target) selectItem(target);
+            } else if (e.key === 'Escape' && isOpen) {
               e.stopPropagation();
               setIsOpen(false);
+              setActiveIndex(-1);
             }
           }}
           placeholder="Search street, postcode, or landmark…"
@@ -110,6 +150,7 @@ export function SearchBar({
               setQuery('');
               setResults([]);
               setIsOpen(false);
+              setActiveIndex(-1);
               onClear?.();
             }}
             aria-label="Clear search"
@@ -119,38 +160,51 @@ export function SearchBar({
           </button>
         ) : null}
 
-        {isOpen && (results.length > 0 || searchError || (query.trim().length >= 2 && !isSearching)) && (
+        {showDropdown && (
           <div className="absolute left-0 right-0 top-full z-30 mt-1.5 origin-top animate-pop-down overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
             {searchError ? (
-              <div className="px-3.5 py-2.5 text-sm text-red-600">{searchError}</div>
+              <div role="alert" className="px-3.5 py-2.5 text-sm text-red-600">
+                {searchError}
+              </div>
             ) : results.length === 0 ? (
               <div className="px-3.5 py-2.5 text-sm text-slate-500">
                 No matching Glasgow locations found.
               </div>
             ) : (
-              <ul className="max-h-64 divide-y divide-slate-100 overflow-y-auto">
-                {results.map((item) => (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        selectedQueryRef.current = item.shortName;
-                        onSelectLocation(item);
-                        setQuery(item.shortName);
-                        setIsOpen(false);
-                      }}
-                      className="flex w-full cursor-pointer items-start gap-2.5 px-3.5 py-2.5 text-left transition hover:bg-brand-soft/70"
+              <ul
+                id={listboxId}
+                role="listbox"
+                aria-label="Search suggestions"
+                className="max-h-64 divide-y divide-slate-100 overflow-y-auto"
+              >
+                {results.map((item, idx) => {
+                  const isActive = idx === activeIndex;
+                  return (
+                    <li
+                      key={item.id}
+                      id={`${listboxId}-opt-${idx}`}
+                      role="option"
+                      aria-selected={isActive}
                     >
-                      <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
-                      <div className="min-w-0">
-                        <div className="truncate text-base font-medium text-slate-900">
-                          {item.shortName}
+                      <button
+                        type="button"
+                        onMouseEnter={() => setActiveIndex(idx)}
+                        onClick={() => selectItem(item)}
+                        className={`flex w-full cursor-pointer items-start gap-2.5 px-3.5 py-2.5 text-left transition ${
+                          isActive ? 'bg-brand-soft' : 'hover:bg-brand-soft/70'
+                        }`}
+                      >
+                        <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
+                        <div className="min-w-0">
+                          <div className="truncate text-base font-medium text-slate-900">
+                            {item.shortName}
+                          </div>
+                          <div className="truncate text-sm text-slate-500">{item.displayName}</div>
                         </div>
-                        <div className="truncate text-sm text-slate-500">{item.displayName}</div>
-                      </div>
-                    </button>
-                  </li>
-                ))}
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             )}
             <div className="border-t border-slate-100 bg-slate-50 px-3 py-1 text-xs text-slate-400">
@@ -188,7 +242,10 @@ export function SearchBar({
       </div>
 
       {locateError && (
-        <div className="absolute left-0 top-full mt-1.5 origin-top animate-pop-down rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-sm text-amber-800 shadow">
+        <div
+          role="alert"
+          className="absolute left-0 top-full mt-1.5 origin-top animate-pop-down rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-sm text-amber-800 shadow"
+        >
           {locateError}
         </div>
       )}

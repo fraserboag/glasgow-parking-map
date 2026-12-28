@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { FeatureCollection } from 'geojson';
 import type { CarPark, LayerId, ParkingMeter } from '../../types/parking';
 import {
+  buildCarParkCatalog,
   countCarParksWithFacilities,
   findCarParkByMatch,
   formatDistance,
@@ -12,7 +13,9 @@ import {
   isFeatureVisible,
   isPointInsidePolygons,
   reconcileCarParkLayers,
+  sortNearestCarParks,
 } from '../spatial';
+import { getRawFeatureId, normalizeFeature } from '../../services/normalizeFeature';
 
 const SQUARE_LEZ: FeatureCollection = {
   type: 'FeatureCollection',
@@ -484,5 +487,56 @@ describe('spatial utilities', () => {
     expect(isFeatureVisible(evCarPark, { ...baseVisibility, 'ev-chargers': true })).toBe(true);
     expect(isFeatureVisible(evCarPark, { ...baseVisibility, 'disabled-bays': true })).toBe(true);
     expect(isFeatureVisible(evCarPark, baseVisibility)).toBe(false);
+  });
+
+  it('pre-computes LEZ status in buildCarParkCatalog and re-sorts cleanly via sortNearestCarParks', () => {
+    const councilFc: FeatureCollection = {
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [-4.25, 55.86] }, // inside SQUARE_LEZ
+          properties: { OBJECTID_1: 1, NAME: 'City Centre Site' },
+        },
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [-4.31, 55.875] }, // outside SQUARE_LEZ
+          properties: { OBJECTID_1: 2, NAME: 'West End Site' },
+        },
+      ],
+    };
+
+    const catalog = buildCarParkCatalog({
+      'council-car-parks': councilFc,
+      'lez-zone': SQUARE_LEZ,
+    });
+    expect(catalog).toHaveLength(2);
+
+    const nearWest = sortNearestCarParks(catalog, [-4.31, 55.875]);
+    expect(nearWest[0].carPark.name).toBe('West End Site');
+    expect(nearWest[0].insideLez).toBe(false);
+    expect(nearWest[1].carPark.name).toBe('City Centre Site');
+    expect(nearWest[1].insideLez).toBe(true);
+
+    const nearCentre = sortNearestCarParks(catalog, [-4.25, 55.86]);
+    expect(nearCentre[0].carPark.name).toBe('City Centre Site');
+    expect(nearCentre[0].insideLez).toBe(true);
+  });
+
+  it('keeps getRawFeatureId in sync with normalizeFeature IDs across all layer types', () => {
+    const cases: Array<[LayerId, Record<string, unknown>]> = [
+      ['council-car-parks', { OBJECTID_1: 24, NAME: 'Kelvingrove Rear' }],
+      ['private-car-parks', { OBJECTID: 7, Name: 'Buchanan Galleries' }],
+      ['parking-meters', { OBJECTID: 105, STREET: 'George St', MACHINENUMBER: 'M105' }],
+      ['disabled-bays', { sourceId: 'way/12345', source: 'osm' }],
+      ['park-and-ride', { FID: 4, Location: 'Shields Road' }],
+      ['ev-chargers', { ocmId: 98765, name: 'Fastned Glasgow' }],
+      ['lez-zone', { OBJECTID: 1 }],
+    ];
+
+    for (const [layerId, raw] of cases) {
+      const normalized = normalizeFeature(layerId, raw, [-4.25, 55.86]);
+      expect(getRawFeatureId(layerId, raw)).toBe(normalized.id);
+    }
   });
 });

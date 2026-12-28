@@ -92,6 +92,10 @@ body,
 
 @media (max-width: 639px) {
   .maplibregl-ctrl-top-right {
-    display: none;
+    top: 56px;
+  }
+
+  .maplibregl-ctrl-top-right .maplibregl-ctrl {
+    margin: 8px 12px 0 0;
   }
 }

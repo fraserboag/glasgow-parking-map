@@ -1,27 +1,33 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Layers } from 'lucide-react';
+import { Layers, Zap } from 'lucide-react';
 import { FeatureDetailPanel } from './components/FeatureDetailPanel';
 import { LayerSidebar } from './components/LayerSidebar';
 import { NearestCarParksCard } from './components/NearestCarParksCard';
 import { ParkingMap } from './components/ParkingMap';
 import { SearchBar } from './components/SearchBar';
+import { WheelchairIcon } from './components/WheelchairIcon';
 import { PARKING_LAYERS } from './config/layers';
 import { GLASGOW_LANDMARKS } from './config/landmarks';
 import { useParkingLayers } from './hooks/useParkingLayers';
 import type { CarPark, GeocodeResult, ParkingFeature } from './types/parking';
 import {
+  buildCarParkCatalog,
   countCarParksWithFacilities,
   findFeatureById,
-  getCarParkList,
+  hasPolygonFeatures,
   isFeatureVisible,
+  isPointInsidePolygons,
+  sortNearestCarParks,
 } from './utils/spatial';
 import {
   buildShareUrl,
   inferLayerIdFromFeatureId,
   readInitialMapParams,
+  syncUrlState,
 } from './utils/urlState';
 
 const DEFAULT_PAGE_TITLE = 'Glasgow Parking Map | Car Parks, Parking Meters & LEZ';
+const DEFAULT_VISIBLE_LAYER_IDS = PARKING_LAYERS.filter((l) => l.defaultVisible).map((l) => l.id);
 
 export function App() {
   const initialParams = useRef(readInitialMapParams()).current;
@@ -98,11 +104,31 @@ export function App() {
     };
   }, []);
 
-  // Build deduplicated car park list only when the Nearest Car Parks card is visible
+  // Memoize deduplicated car park catalog + LEZ classification once per layerData change
+  const carParkCatalog = useMemo(() => buildCarParkCatalog(layerData), [layerData]);
+
+  // Sort nearest car parks only when the Nearest Car Parks card is visible
   const carParkItems = useMemo(() => {
     if (!showNearestCard || !referencePoint) return [];
-    return getCarParkList(layerData, referencePoint.coords);
-  }, [layerData, referencePoint, showNearestCard]);
+    return sortNearestCarParks(carParkCatalog, referencePoint.coords);
+  }, [carParkCatalog, referencePoint, showNearestCard]);
+
+  // Resolve LEZ status for the currently selected car park or parking meter
+  const selectedFeatureInsideLez = useMemo(() => {
+    if (
+      !selectedFeature ||
+      (selectedFeature.kind !== 'car_park' && selectedFeature.kind !== 'parking_meter')
+    ) {
+      return null;
+    }
+    if (selectedFeature.kind === 'car_park') {
+      const match = carParkCatalog.find((entry) => entry.carPark.id === selectedFeature.id);
+      if (match) return match.insideLez;
+    }
+    const lezFc = layerData['lez-zone'];
+    if (!selectedFeature.coordinates || !hasPolygonFeatures(lezFc)) return null;
+    return isPointInsidePolygons(selectedFeature.coordinates, lezFc);
+  }, [carParkCatalog, layerData, selectedFeature]);
 
   // Count EV-equipped and/or Blue Badge car parks in each car park layer (for sidebar indicator)
   const filteredCarParkCounts = useMemo(() => {
@@ -156,6 +182,17 @@ export function App() {
       ? `${selectedFeature.name} | Glasgow Parking Map`
       : DEFAULT_PAGE_TITLE;
   }, [selectedFeature]);
+
+  // Sync selected feature and non-default layers back to the URL (after initial ?id= restoration)
+  useEffect(() => {
+    if (initialSharedId && !restoredSelectedRef.current) return;
+    const activeLayers = PARKING_LAYERS.filter((l) => visibility[l.id]).map((l) => l.id);
+    syncUrlState({
+      featureId: selectedFeature?.id ?? null,
+      activeLayers,
+      defaultLayers: DEFAULT_VISIBLE_LAYER_IDS,
+    });
+  }, [initialSharedId, selectedFeature, visibility]);
 
   const handleSelectLocation = useCallback((result: GeocodeResult) => {
     setFlyToTarget({
@@ -271,6 +308,16 @@ export function App() {
   const activeLayerCount =
     PARKING_LAYERS.filter((layer) => visibility[layer.id]).length + (showLandmarks ? 1 : 0);
 
+  const carParksOff = !visibility['council-car-parks'] && !visibility['private-car-parks'];
+  const activeFacilityFilterLabel =
+    !isSidebarOpen && carParksOff && (visibility['ev-chargers'] || visibility['disabled-bays'])
+      ? visibility['ev-chargers'] && visibility['disabled-bays']
+        ? 'Showing EV & Blue Badge car parks'
+        : visibility['ev-chargers']
+          ? 'Showing EV-equipped car parks'
+          : 'Showing Blue Badge car parks'
+      : null;
+
   return (
     <div className="relative h-full w-full overflow-hidden bg-slate-100">
       <LayerSidebar
@@ -315,6 +362,24 @@ export function App() {
               />
             </div>
           </div>
+
+          {activeFacilityFilterLabel && (
+            <div className="mt-2 flex justify-start md:justify-center">
+              <button
+                type="button"
+                onClick={() => setIsSidebarOpen(true)}
+                className="pointer-events-auto inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-slate-200 bg-white/95 px-3 py-1 text-xs font-semibold text-slate-700 shadow-sm transition hover:border-brand-border hover:bg-brand-soft hover:text-brand md:backdrop-blur"
+              >
+                {visibility['ev-chargers'] && (
+                  <Zap className="h-3 w-3 shrink-0 fill-current text-[#0D7A67]" aria-hidden="true" />
+                )}
+                {visibility['disabled-bays'] && (
+                  <WheelchairIcon className="h-3 w-3 shrink-0 text-[#1987BD]" aria-hidden="true" />
+                )}
+                <span>{activeFacilityFilterLabel}</span>
+              </button>
+            </div>
+          )}
         </div>
 
         <ParkingMap
@@ -342,6 +407,7 @@ export function App() {
 
         <FeatureDetailPanel
           feature={selectedFeature}
+          insideLez={selectedFeatureInsideLez}
           getShareUrl={getFeatureShareUrl}
           onClose={() => handleSelectFeature(null)}
         />

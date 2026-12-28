@@ -5,8 +5,10 @@
  * legibility and category differentiation over Carto Voyager's warm basemap.
  */
 export const PALETTE = {
-  /** Traditional deep blue (Material Cobalt) shared by Council and Private/Other car parks */
+  /** Traditional deep blue (Material Cobalt) for Council car parks */
   carPark: '#1E50B5',
+  /** Distinct deep slate-indigo for Private & Other multi-storey car parks */
+  privateCarPark: '#3B4A6B',
   /** Hover shade for primary Material Cobalt controls */
   brandHover: '#174099',
   /** Soft Material Iris / Violet for rail & subway Park & Ride facilities */

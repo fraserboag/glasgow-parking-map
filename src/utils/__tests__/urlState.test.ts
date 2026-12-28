@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FeatureCollection } from 'geojson';
 import {
   GLASGOW_CENTER,
@@ -15,6 +15,7 @@ import {
   parseInitialLayers,
   parseInitialViewport,
   parseSharedFeatureId,
+  syncUrlState,
 } from '../urlState';
 
 describe('urlState share helpers', () => {
@@ -157,5 +158,57 @@ describe('findFeatureById', () => {
   it('returns null when the feature ID is not present in loaded layers', () => {
     expect(findFeatureById(layerData, 'pnr-999')).toBeNull();
     expect(findFeatureById(layerData, 'meter-999')).toBeNull();
+  });
+});
+
+describe('syncUrlState', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('writes ?id= and omits ?layers= when active layers match defaults', () => {
+    const replaceState = vi.fn();
+    vi.stubGlobal('window', {
+      location: { pathname: '/', search: '', hash: '' },
+      history: { replaceState },
+    });
+
+    syncUrlState({
+      featureId: 'council-12',
+      activeLayers: ['council-car-parks', 'private-car-parks', 'park-and-ride'],
+      defaultLayers: ['council-car-parks', 'private-car-parks', 'park-and-ride'],
+    });
+
+    expect(replaceState).toHaveBeenCalledTimes(1);
+    expect(replaceState).toHaveBeenCalledWith(null, '', '/?id=council-12');
+  });
+
+  it('writes non-default ?layers= and clears query when back to defaults', () => {
+    const replaceState = vi.fn();
+    vi.stubGlobal('window', {
+      location: { pathname: '/', search: '?id=council-12', hash: '' },
+      history: { replaceState },
+    });
+
+    syncUrlState({
+      featureId: null,
+      activeLayers: ['parking-meters', 'lez-zone'],
+      defaultLayers: ['council-car-parks', 'private-car-parks', 'park-and-ride'],
+    });
+
+    expect(replaceState).toHaveBeenCalledWith(null, '', '/?layers=parking-meters%2Clez-zone');
+
+    // No-op when URL already matches
+    replaceState.mockClear();
+    vi.stubGlobal('window', {
+      location: { pathname: '/', search: '', hash: '' },
+      history: { replaceState },
+    });
+    syncUrlState({
+      featureId: null,
+      activeLayers: ['council-car-parks', 'private-car-parks', 'park-and-ride'],
+      defaultLayers: ['council-car-parks', 'private-car-parks', 'park-and-ride'],
+    });
+    expect(replaceState).not.toHaveBeenCalled();
   });
 });

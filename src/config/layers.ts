@@ -1,3 +1,4 @@
+import { ARCGIS_LAYERS } from '../../lib/arcgisLayers.mjs';
 import type { LayerConfig } from '../types/parking';
 import { PALETTE } from './palette';
 
@@ -43,13 +44,13 @@ export const PARKING_LAYERS: LayerConfig[] = [
     shortName: 'Council Car Parks',
     description: 'Glasgow City Council surface & multi-storey car parks',
     category: 'car-parks',
-    url: 'https://www.mapping.glasgow.gov.uk/arcgis_web/rest/services/OPEN_DATA/Car_Parks/MapServer/0',
-    fallbackUrl: '/data/fallback/council-car-parks.geojson',
+    url: ARCGIS_LAYERS['council-car-parks'].url,
+    fallbackUrl: `/data/fallback/${ARCGIS_LAYERS['council-car-parks'].snapshotFile}`,
     geometryType: 'point',
     color: PALETTE.carPark, // Deep Heritage Navy (traditional car park blue)
     strokeColor: '#ffffff',
     defaultVisible: true,
-    maxRecordCount: 1000,
+    maxRecordCount: ARCGIS_LAYERS['council-car-parks'].maxRecordCount,
     sourceLabel: 'Glasgow City Council Open Data',
   },
   {
@@ -58,13 +59,13 @@ export const PARKING_LAYERS: LayerConfig[] = [
     shortName: 'Private & Other Car Parks',
     description: 'Private multi-storey car parks (NCP, Q-Park, shopping centres) & NHS',
     category: 'car-parks',
-    url: 'https://services2.arcgis.com/Ne8d9gKn5SJ3eAaw/arcgis/rest/services/Parking_spaces_city_centre/FeatureServer/1',
-    fallbackUrl: '/data/fallback/city-centre-mscp.geojson',
+    url: ARCGIS_LAYERS['private-car-parks'].url,
+    fallbackUrl: `/data/fallback/${ARCGIS_LAYERS['private-car-parks'].snapshotFile}`,
     geometryType: 'point',
-    color: PALETTE.carPark, // Deep Heritage Navy (shared traditional car park blue)
+    color: PALETTE.privateCarPark, // Distinct Slate Indigo for Private/Other car parks
     strokeColor: '#ffffff',
     defaultVisible: true,
-    maxRecordCount: 1000,
+    maxRecordCount: ARCGIS_LAYERS['private-car-parks'].maxRecordCount,
     sourceLabel: 'GlasgowGIS',
   },
   {
@@ -73,13 +74,13 @@ export const PARKING_LAYERS: LayerConfig[] = [
     shortName: 'Parking Meters',
     description: 'Pay & display machines with their parking zone name',
     category: 'other-parking',
-    url: 'https://services2.arcgis.com/Ne8d9gKn5SJ3eAaw/arcgis/rest/services/ParkingMeters/FeatureServer/0',
-    fallbackUrl: '/data/fallback/parking-meters.geojson',
+    url: ARCGIS_LAYERS['parking-meters'].url,
+    fallbackUrl: `/data/fallback/${ARCGIS_LAYERS['parking-meters'].snapshotFile}`,
     geometryType: 'point',
     color: PALETTE.parkingMeter, // Burnished Ochre
     strokeColor: '#ffffff',
     defaultVisible: false,
-    maxRecordCount: 1000,
+    maxRecordCount: ARCGIS_LAYERS['parking-meters'].maxRecordCount,
     sourceLabel: 'GlasgowGIS',
   },
   {
@@ -122,13 +123,13 @@ export const PARKING_LAYERS: LayerConfig[] = [
     shortName: 'LEZ Boundary',
     description: 'Glasgow City Centre Low Emission Zone enforcement boundary',
     category: 'misc',
-    url: 'https://www.mapping.glasgow.gov.uk/arcgis_web/rest/services/OPEN_DATA/Low_Emission_Zone/MapServer/0',
-    fallbackUrl: '/data/fallback/lez-zone.geojson',
+    url: ARCGIS_LAYERS['lez-zone'].url,
+    fallbackUrl: `/data/fallback/${ARCGIS_LAYERS['lez-zone'].snapshotFile}`,
     geometryType: 'polygon',
     color: PALETTE.lezFill, // Terracotta Crimson
     strokeColor: PALETTE.lezStroke,
     defaultVisible: false,
-    maxRecordCount: 1000,
+    maxRecordCount: ARCGIS_LAYERS['lez-zone'].maxRecordCount,
     sourceLabel: 'Glasgow City Council Open Data',
   },
   {
@@ -137,13 +138,13 @@ export const PARKING_LAYERS: LayerConfig[] = [
     shortName: 'Park & Ride',
     description: 'Current rail and subway Park & Ride facilities across Glasgow',
     category: 'car-parks',
-    url: 'https://services2.arcgis.com/Ne8d9gKn5SJ3eAaw/arcgis/rest/services/Park_and_Ride/FeatureServer/3',
-    fallbackUrl: '/data/fallback/park-and-ride.geojson',
+    url: ARCGIS_LAYERS['park-and-ride'].url,
+    fallbackUrl: `/data/fallback/${ARCGIS_LAYERS['park-and-ride'].snapshotFile}`,
     geometryType: 'point',
     color: PALETTE.parkAndRide, // Deep Plum
     strokeColor: '#ffffff',
     defaultVisible: true,
-    maxRecordCount: 2000,
+    maxRecordCount: ARCGIS_LAYERS['park-and-ride'].maxRecordCount,
     sourceLabel: 'GlasgowGIS Transport Strategy',
   },
 ];

@@ -129,3 +129,38 @@ export function buildShareUrl(featureId: string): string {
   const query = buildShareQuery(featureId);
   return `${window.location.origin}${window.location.pathname}?${query}`;
 }
+
+/**
+ * Syncs the current selected feature and non-default layer visibility to the browser URL
+ * via `history.replaceState` so page reloads and address-bar copies preserve context.
+ */
+export function syncUrlState(options: {
+  featureId: string | null;
+  activeLayers: LayerId[];
+  defaultLayers: LayerId[];
+}): void {
+  if (typeof window === 'undefined' || typeof window.history?.replaceState !== 'function') {
+    return;
+  }
+
+  const params = new URLSearchParams();
+  if (options.featureId) {
+    params.set('id', options.featureId);
+  }
+
+  const defaultSet = new Set(options.defaultLayers);
+  const isDefaultLayers =
+    options.activeLayers.length === defaultSet.size &&
+    options.activeLayers.every((id) => defaultSet.has(id));
+
+  if (!isDefaultLayers && options.activeLayers.length > 0) {
+    params.set('layers', options.activeLayers.join(','));
+  }
+
+  const qs = params.toString();
+  const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`;
+  const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  if (nextUrl !== currentUrl) {
+    window.history.replaceState(null, '', nextUrl);
+  }
+}
