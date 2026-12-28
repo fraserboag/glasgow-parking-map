@@ -70,13 +70,61 @@ const CAR_PARK_ICON_SIZE: maplibregl.ExpressionSpecification = [
 
 const LANDMARK_DOT_RADIUS: maplibregl.ExpressionSpecification = [
   'interpolate', ['linear'], ['zoom'],
-  11, 3.75, 15, 5.25,
+  11, 3.25, 15, 5,
 ];
 
 const LANDMARK_LABEL_SIZE: maplibregl.ExpressionSpecification = [
   'interpolate', ['linear'], ['zoom'],
-  11, 11.5, 14, 13, 16, 14,
+  11, 10.5, 15, 12.5,
 ];
+
+/**
+ * Default semibold/bold font stack hosted by Carto Voyager's glyph endpoint.
+ * Carto serves pre-rendered static PBF directories keyed by exact font-stack strings,
+ * so custom symbol layers must use a font stack present in the active basemap style.
+ */
+export const CARTO_VOYAGER_SEMIBOLD_FONT_STACK: string[] = [
+  'Montserrat SemiBold',
+  'Open Sans Bold',
+  'Noto Sans Regular',
+  'Noto Sans CJK JP Regular',
+];
+
+/**
+ * Resolves a valid `text-font` stack from the loaded basemap style so custom symbol
+ * layers never request missing glyph PBF ranges if the basemap updates its font stacks.
+ * Prefers a non-italic semibold/bold stack, then any non-italic stack, then the first
+ * stack present, falling back to `CARTO_VOYAGER_SEMIBOLD_FONT_STACK`.
+ */
+export function resolveBasemapLabelFontStack(
+  layers: ReadonlyArray<{ type: string; layout?: Record<string, unknown> }> | undefined,
+): string[] {
+  if (!layers) return [...CARTO_VOYAGER_SEMIBOLD_FONT_STACK];
+
+  const stacks: string[][] = [];
+  for (const layer of layers) {
+    if (layer.type !== 'symbol') continue;
+    const raw = layer.layout?.['text-font'];
+    if (
+      Array.isArray(raw) &&
+      raw.length > 0 &&
+      raw.every((entry): entry is string => typeof entry === 'string')
+    ) {
+      stacks.push(raw);
+    }
+  }
+
+  const isItalic = (stack: string[]) => stack.some((font) => /italic/i.test(font));
+  const isBoldOrSemibold = (stack: string[]) =>
+    stack.some((font) => /(semibold|bold)/i.test(font));
+
+  const preferred =
+    stacks.find((stack) => !isItalic(stack) && isBoldOrSemibold(stack)) ??
+    stacks.find((stack) => !isItalic(stack)) ??
+    stacks[0];
+
+  return preferred ? [...preferred] : [...CARTO_VOYAGER_SEMIBOLD_FONT_STACK];
+}
 
 const SELECTED_HIGHLIGHT_RADIUS: maplibregl.ExpressionSpecification = [
   'interpolate', ['linear'], ['zoom'],
@@ -235,50 +283,7 @@ export function addParkingMapLayers(map: maplibregl.Map, showLandmarks: boolean)
     },
   });
 
-  // 2. Major City Landmarks (reference orientation layer, rendered below parking pins)
-  const initialLandmarkVisibility = showLandmarks ? 'visible' : 'none';
-  map.addSource('src-city-landmarks', {
-    type: 'geojson',
-    data: GLASGOW_LANDMARKS_GEOJSON,
-  });
-  map.addLayer({
-    id: 'layer-city-landmarks-dot',
-    type: 'circle',
-    source: 'src-city-landmarks',
-    layout: {
-      visibility: initialLandmarkVisibility,
-    },
-    paint: {
-      'circle-radius': LANDMARK_DOT_RADIUS,
-      'circle-color': PALETTE.landmarkDot,
-      'circle-stroke-color': '#ffffff',
-      'circle-stroke-width': 1.5,
-      'circle-opacity': 0.9,
-    },
-  });
-  map.addLayer({
-    id: 'layer-city-landmarks-label',
-    type: 'symbol',
-    source: 'src-city-landmarks',
-    layout: {
-      visibility: initialLandmarkVisibility,
-      'text-field': ['get', 'name'],
-      'text-font': ['Open Sans Bold', 'Arial Unicode MS Bold'],
-      'text-size': LANDMARK_LABEL_SIZE,
-      'text-variable-anchor': ['top', 'bottom', 'left', 'right'],
-      'text-radial-offset': 0.65,
-      'text-max-width': 11,
-      'symbol-sort-key': ['get', 'priority'],
-    },
-    paint: {
-      'text-color': PALETTE.landmarkLabel,
-      'text-halo-color': 'rgba(255, 255, 255, 0.94)',
-      'text-halo-width': 2,
-      'text-halo-blur': 0.5,
-    },
-  });
-
-  // 3. Parking Meters
+  // 2. Parking Meters
   const parkingMeterPin = createParkingMeterPinImageData();
   if (parkingMeterPin && !map.hasImage('parking-meter-icon')) {
     map.addImage('parking-meter-icon', parkingMeterPin, { pixelRatio: 3 });
@@ -327,7 +332,7 @@ export function addParkingMapLayers(map: maplibregl.Map, showLandmarks: boolean)
     PALETTE.parkingMeterInk,
   );
 
-  // 4. Park & Ride Sites
+  // 3. Park & Ride Sites
   const parkAndRidePin = createParkAndRidePinImageData();
   if (parkAndRidePin && !map.hasImage('park-and-ride-pin-icon')) {
     map.addImage('park-and-ride-pin-icon', parkAndRidePin, { pixelRatio: 3 });
@@ -348,7 +353,7 @@ export function addParkingMapLayers(map: maplibregl.Map, showLandmarks: boolean)
     });
   }
 
-  // 5. Public EV Charging Stations
+  // 4. Public EV Charging Stations
   const evPinVariants: Array<{ id: string; fill: string; bolt: string }> = [
     { id: 'ev-pin-ultra-rapid', fill: PALETTE.evUltraRapid, bolt: '#ffffff' },
     { id: 'ev-pin-rapid', fill: PALETTE.evRapid, bolt: '#ffffff' },
@@ -449,7 +454,7 @@ export function addParkingMapLayers(map: maplibregl.Map, showLandmarks: boolean)
     ],
   );
 
-  // 6. Blue Badge Bays
+  // 5. Blue Badge Bays
   const disabledBayPin = createBlueBadgePinImageData();
   if (disabledBayPin && !map.hasImage('disabled-bay-icon')) {
     map.addImage('disabled-bay-icon', disabledBayPin, { pixelRatio: 3 });
@@ -492,7 +497,7 @@ export function addParkingMapLayers(map: maplibregl.Map, showLandmarks: boolean)
   }
   addOtherParkingClusterLayers(map, 'disabled-bays', 'src-disabled-bays', PALETTE.disabledBay);
 
-  // 7. Private & Other Car Parks (distinct slate-indigo pin)
+  // 6. Private & Other Car Parks (distinct slate-indigo pin)
   const privateCarParkPin = createParkingPinImageData(PALETTE.privateCarPark);
   if (privateCarParkPin && !map.hasImage('private-car-park-pin-icon')) {
     map.addImage('private-car-park-pin-icon', privateCarParkPin, { pixelRatio: 3 });
@@ -513,7 +518,7 @@ export function addParkingMapLayers(map: maplibregl.Map, showLandmarks: boolean)
     });
   }
 
-  // 8. Council Car Parks (topmost; traditional deep heritage blue pin)
+  // 7. Council Car Parks (traditional deep heritage blue pin)
   const councilCarParkPin = createParkingPinImageData(PALETTE.carPark);
   if (councilCarParkPin && !map.hasImage('council-car-park-pin-icon')) {
     map.addImage('council-car-park-pin-icon', councilCarParkPin, { pixelRatio: 3 });
@@ -533,6 +538,47 @@ export function addParkingMapLayers(map: maplibregl.Map, showLandmarks: boolean)
       },
     });
   }
+
+  // 8. Reference Glasgow Landmarks (rendered on top for crisp legibility; parking pins retain tap priority)
+  const initialLandmarkVisibility = showLandmarks ? 'visible' : 'none';
+  const labelFontStack = resolveBasemapLabelFontStack(map.getStyle()?.layers);
+  map.addSource('src-city-landmarks', {
+    type: 'geojson',
+    data: GLASGOW_LANDMARKS_GEOJSON,
+  });
+  map.addLayer({
+    id: 'layer-city-landmarks-dot',
+    type: 'circle',
+    source: 'src-city-landmarks',
+    layout: {
+      visibility: initialLandmarkVisibility,
+    },
+    paint: {
+      'circle-radius': LANDMARK_DOT_RADIUS,
+      'circle-color': PALETTE.landmarkDot,
+      'circle-stroke-color': '#ffffff',
+      'circle-stroke-width': 1.5,
+    },
+  });
+  map.addLayer({
+    id: 'layer-city-landmarks-label',
+    type: 'symbol',
+    source: 'src-city-landmarks',
+    layout: {
+      visibility: initialLandmarkVisibility,
+      'text-field': ['get', 'name'],
+      'text-font': labelFontStack,
+      'text-size': LANDMARK_LABEL_SIZE,
+      'text-offset': [0, 1.15],
+      'text-anchor': 'top',
+      'symbol-sort-key': ['get', 'priority'],
+    },
+    paint: {
+      'text-color': PALETTE.landmarkLabel,
+      'text-halo-color': '#ffffff',
+      'text-halo-width': 1.6,
+    },
+  });
 
   // Selected feature highlight ring
   map.addSource('src-selected-highlight', { type: 'geojson', data: EMPTY_FC });
