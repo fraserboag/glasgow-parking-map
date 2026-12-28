@@ -18,6 +18,7 @@ import {
   EMPTY_FC,
   EV_CAR_PARK_FILTER,
   EV_OR_DISABLED_CAR_PARK_FILTER,
+  LANDMARK_INTERACTIVE_MAP_LAYERS,
   addParkingMapLayers,
   applyRoadFocusedBasemapStyle,
 } from '../config/mapStyles';
@@ -31,6 +32,7 @@ interface ParkingMapProps {
   layerData: Partial<Record<LayerId, FeatureCollection>>;
   selectedFeature: ParkingFeature | null;
   onSelectFeature: (feature: ParkingFeature | null) => void;
+  onSelectLandmark?: (landmark: { name: string; lng: number; lat: number }) => void;
   flyToTarget: { lng: number; lat: number; zoom?: number } | null;
   searchMarker: [number, number] | null;
   userLocation: { lng: number; lat: number } | null;
@@ -54,6 +56,7 @@ export function ParkingMap({
   layerData,
   selectedFeature,
   onSelectFeature,
+  onSelectLandmark,
   flyToTarget,
   searchMarker,
   userLocation,
@@ -67,6 +70,7 @@ export function ParkingMap({
   const userMarkerRef = useRef<maplibregl.Marker | null>(null);
   const showLandmarksRef = useRef(showLandmarks);
   const onSelectRef = useRef(onSelectFeature);
+  const onSelectLandmarkRef = useRef(onSelectLandmark);
   const [webglError, setWebglError] = useState<string | null>(() =>
     typeof window !== 'undefined' && !isWebGlSupported()
       ? 'WebGL is unavailable or disabled in this browser.'
@@ -75,6 +79,7 @@ export function ParkingMap({
 
   showLandmarksRef.current = showLandmarks;
   onSelectRef.current = onSelectFeature;
+  onSelectLandmarkRef.current = onSelectLandmark;
 
   // Initialize MapLibre map once
   useEffect(() => {
@@ -131,7 +136,11 @@ export function ParkingMap({
       addParkingMapLayers(map, showLandmarksRef.current);
 
       // Pointer cursor on hover via per-layer events (avoids queryRenderedFeatures on every mousemove)
-      for (const { mapLayerId } of CLICK_PRIORITY_MAP_LAYERS) {
+      const hoverLayerIds = [
+        ...CLICK_PRIORITY_MAP_LAYERS.map((entry) => entry.mapLayerId),
+        ...LANDMARK_INTERACTIVE_MAP_LAYERS,
+      ];
+      for (const mapLayerId of hoverLayerIds) {
         if (!map.getLayer(mapLayerId)) continue;
         map.on('mouseenter', mapLayerId, () => {
           hoveredLayersRef.current.add(mapLayerId);
@@ -148,14 +157,27 @@ export function ParkingMap({
       isStyleReadyRef.current = true;
     });
 
-    // Click handler: individual features open detail panel in priority order
+    // Click handler: points/clusters first, then reference landmarks, then polygon zones
     map.on('click', (event) => {
-      const activeLayers = CLICK_PRIORITY_MAP_LAYERS.filter((entry) => {
-        const lyr = map.getLayer(entry.mapLayerId);
-        if (!lyr) return false;
-        return map.getLayoutProperty(entry.mapLayerId, 'visibility') !== 'none';
-      });
-      if (activeLayers.length === 0) {
+      const isLayerVisible = (mapLayerId: string) => {
+        if (!map.getLayer(mapLayerId)) return false;
+        return map.getLayoutProperty(mapLayerId, 'visibility') !== 'none';
+      };
+
+      const activePointLayers = CLICK_PRIORITY_MAP_LAYERS.filter(
+        (entry) => entry.layerId !== 'lez-zone' && isLayerVisible(entry.mapLayerId),
+      );
+      const activeLandmarkLayers = LANDMARK_INTERACTIVE_MAP_LAYERS.filter(isLayerVisible);
+      const activePolygonLayers = CLICK_PRIORITY_MAP_LAYERS.filter(
+        (entry) => entry.layerId === 'lez-zone' && isLayerVisible(entry.mapLayerId),
+      );
+      const queryLayerIds = [
+        ...activePointLayers.map((entry) => entry.mapLayerId),
+        ...activeLandmarkLayers,
+        ...activePolygonLayers.map((entry) => entry.mapLayerId),
+      ];
+
+      if (queryLayerIds.length === 0) {
         onSelectRef.current(null);
         return;
       }
@@ -172,48 +194,75 @@ export function ParkingMap({
           : event.point;
 
       const hits = map.queryRenderedFeatures(queryGeometry, {
-        layers: activeLayers.map((entry) => entry.mapLayerId),
+        layers: queryLayerIds,
       });
 
-      for (const entry of activeLayers) {
+      const handleParkingHit = (
+        entry: (typeof CLICK_PRIORITY_MAP_LAYERS)[number],
+        hit: maplibregl.MapGeoJSONFeature,
+      ) => {
+        const coords = extractFeatureCoordinates(hit.geometry) ?? [
+          event.lngLat.lng,
+          event.lngLat.lat,
+        ];
+
+        if (entry.clusterSourceId) {
+          const clusterId = Number(hit.properties?.cluster_id);
+          const source = map.getSource(entry.clusterSourceId) as
+            | maplibregl.GeoJSONSource
+            | undefined;
+          if (source && Number.isFinite(clusterId)) {
+            void source
+              .getClusterExpansionZoom(clusterId)
+              .then((expansionZoom) => {
+                map.easeTo({
+                  center: coords,
+                  zoom: Math.min(Math.max(expansionZoom, map.getZoom() + 1), GLASGOW_MAX_ZOOM),
+                });
+              })
+              .catch(() => {
+                map.easeTo({
+                  center: coords,
+                  zoom: Math.min(map.getZoom() + 1.5, GLASGOW_MAX_ZOOM),
+                });
+              });
+          }
+          return;
+        }
+
+        const normalized = normalizeFeature(
+          entry.layerId,
+          (hit.properties ?? {}) as Record<string, unknown>,
+          coords,
+        );
+
+        onSelectRef.current(normalized);
+      };
+
+      for (const entry of activePointLayers) {
         const hit = hits.find((feature) => feature.layer.id === entry.mapLayerId);
         if (hit) {
-          const coords = extractFeatureCoordinates(hit.geometry) ?? [
-            event.lngLat.lng,
-            event.lngLat.lat,
-          ];
+          handleParkingHit(entry, hit);
+          return;
+        }
+      }
 
-          if (entry.clusterSourceId) {
-            const clusterId = Number(hit.properties?.cluster_id);
-            const source = map.getSource(entry.clusterSourceId) as
-              | maplibregl.GeoJSONSource
-              | undefined;
-            if (source && Number.isFinite(clusterId)) {
-              void source
-                .getClusterExpansionZoom(clusterId)
-                .then((expansionZoom) => {
-                  map.easeTo({
-                    center: coords,
-                    zoom: Math.min(Math.max(expansionZoom, map.getZoom() + 1), GLASGOW_MAX_ZOOM),
-                  });
-                })
-                .catch(() => {
-                  map.easeTo({
-                    center: coords,
-                    zoom: Math.min(map.getZoom() + 1.5, GLASGOW_MAX_ZOOM),
-                  });
-                });
-            }
+      for (const landmarkLayerId of activeLandmarkLayers) {
+        const hit = hits.find((feature) => feature.layer.id === landmarkLayerId);
+        if (hit) {
+          const coords = extractFeatureCoordinates(hit.geometry);
+          const name = typeof hit.properties?.name === 'string' ? hit.properties.name : '';
+          if (coords && name) {
+            onSelectLandmarkRef.current?.({ name, lng: coords[0], lat: coords[1] });
             return;
           }
+        }
+      }
 
-          const normalized = normalizeFeature(
-            entry.layerId,
-            (hit.properties ?? {}) as Record<string, unknown>,
-            coords,
-          );
-
-          onSelectRef.current(normalized);
+      for (const entry of activePolygonLayers) {
+        const hit = hits.find((feature) => feature.layer.id === entry.mapLayerId);
+        if (hit) {
+          handleParkingHit(entry, hit);
           return;
         }
       }
@@ -338,9 +387,14 @@ export function ParkingMap({
     const syncLandmarks = () => {
       if (!isStyleReadyRef.current) return;
       const vis = showLandmarks ? 'visible' : 'none';
-      for (const id of ['layer-city-landmarks-dot', 'layer-city-landmarks-label']) {
+      for (const id of LANDMARK_INTERACTIVE_MAP_LAYERS) {
         if (map.getLayer(id)) {
           map.setLayoutProperty(id, 'visibility', vis);
+          if (vis === 'none' && hoveredLayersRef.current.delete(id)) {
+            if (hoveredLayersRef.current.size === 0) {
+              map.getCanvas().style.cursor = '';
+            }
+          }
         }
       }
     };

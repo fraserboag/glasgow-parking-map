@@ -173,6 +173,11 @@ export const CLICK_PRIORITY_MAP_LAYERS: Array<{
   { mapLayerId: 'layer-lez-zone-fill', layerId: 'lez-zone' },
 ];
 
+export const LANDMARK_INTERACTIVE_MAP_LAYERS = [
+  'layer-city-landmarks-dot',
+  'layer-city-landmarks-label',
+] as const;
+
 export const EV_CAR_PARK_FILTER: maplibregl.FilterSpecification = [
   '>',
   ['to-number', ['coalesce', ['get', 'EV_spaces'], 0], 0],

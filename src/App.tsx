@@ -227,6 +227,26 @@ export function App() {
     setSelectedFeature(feature);
   }, []);
 
+  const handleSelectLandmark = useCallback(
+    (landmark: { name: string; lng: number; lat: number }) => {
+      restoredSelectedRef.current = true;
+      setLocateError(null);
+      setSelectedFeature(null);
+      setSearchMarker([landmark.lng, landmark.lat]);
+      setReferencePoint({
+        coords: [landmark.lng, landmark.lat],
+        label: landmark.name,
+      });
+      setFlyToTarget({
+        lng: landmark.lng,
+        lat: landmark.lat,
+        zoom: 15,
+      });
+      setShowNearestCard(true);
+    },
+    [],
+  );
+
   const handleSelectCarPark = useCallback(
     (carPark: CarPark) => {
       restoredSelectedRef.current = true;
@@ -303,6 +323,7 @@ export function App() {
           layerData={layerData}
           selectedFeature={selectedFeature}
           onSelectFeature={handleSelectFeature}
+          onSelectLandmark={handleSelectLandmark}
           flyToTarget={flyToTarget}
           searchMarker={searchMarker}
           userLocation={userLocation}
